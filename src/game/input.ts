@@ -2,17 +2,18 @@
 
 const keys = new Set<string>()
 
-export const touchInput = { steer: 0, gas: false, brake: false, drift: false, turbo: false, active: false }
+export const touchInput = { steer: 0, gas: false, brake: false, jump: false, turbo: false, active: false }
 
 export interface Controls {
   throttle: number
   steer: number
-  drift: boolean
+  jump: boolean
   turbo: boolean
 }
 
-export const controls: Controls = { throttle: 0, steer: 0, drift: false, turbo: false }
-export const pressed = { reset: false }
+export const controls: Controls = { throttle: 0, steer: 0, jump: false, turbo: false }
+export const pressed = { reset: false, jump: false }
+let padReset = false
 
 let installed = false
 export function installInput() {
@@ -23,10 +24,14 @@ export function installInput() {
     if (typing(e.target)) return
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault()
     keys.add(e.code)
-    if (e.code === 'KeyR') pressed.reset = true
+    if (!e.repeat && e.code === 'KeyR') pressed.reset = true
+    if (!e.repeat && e.code === 'Space') pressed.jump = true
   })
   addEventListener('keyup', (e) => keys.delete(e.code))
-  addEventListener('blur', () => keys.clear())
+  addEventListener('blur', () => {
+    keys.clear()
+    pressed.jump = pressed.reset = false
+  })
 }
 
 const dead = (v: number) => (Math.abs(v) < 0.15 ? 0 : v)
@@ -38,18 +43,20 @@ export function readInput(): Controls {
   if (keys.has('KeyS') || keys.has('ArrowDown')) throttle -= 1
   if (keys.has('KeyA') || keys.has('ArrowLeft')) steer -= 1
   if (keys.has('KeyD') || keys.has('ArrowRight')) steer += 1
-  let drift = keys.has('ShiftLeft') || keys.has('ShiftRight')
-  let turbo = keys.has('Space')
+  let jump = pressed.jump || keys.has('Space')
+  pressed.jump = false
+  let turbo = keys.has('ShiftLeft') || keys.has('ShiftRight')
 
   if (touchInput.active) {
     steer += touchInput.steer
     if (touchInput.gas) throttle += 1
     if (touchInput.brake) throttle -= 1
-    drift = drift || touchInput.drift
+    jump = jump || touchInput.jump
     turbo = turbo || touchInput.turbo
   }
 
   const pads = navigator.getGamepads ? navigator.getGamepads() : []
+  let reset = false
   for (const p of pads) {
     if (!p) continue
     steer += dead(p.axes[0] ?? 0)
@@ -58,14 +65,17 @@ export function readInput(): Controls {
     throttle += rt - lt
     if (p.buttons[0]?.pressed) throttle += 1
     if (p.buttons[1]?.pressed) throttle -= 1
-    drift = drift || !!p.buttons[2]?.pressed || !!p.buttons[5]?.pressed
-    turbo = turbo || !!p.buttons[3]?.pressed
+    jump ||= !!p.buttons[2]?.pressed
+    turbo ||= !!p.buttons[3]?.pressed || !!p.buttons[5]?.pressed
+    reset = !!p.buttons[8]?.pressed
     break
   }
 
   controls.throttle = Math.max(-1, Math.min(1, throttle))
   controls.steer = Math.max(-1, Math.min(1, steer))
-  controls.drift = drift
+  if (reset && !padReset) pressed.reset = true
+  padReset = reset
+  controls.jump = jump
   controls.turbo = turbo
   return controls
 }

@@ -5,8 +5,9 @@ import { STEP_UP } from './config'
 export interface Disc { kind: 'disc'; x: number; z: number; r: number; y: number; enabled?: () => boolean }
 export interface Bridge { kind: 'bridge'; ax: number; az: number; bx: number; bz: number; ay: number; by: number; w: number; enabled?: () => boolean }
 export interface Ramp { kind: 'ramp'; x: number; z: number; h: number; len: number; w: number; base: number; heading: number; enabled?: () => boolean }
-export interface Track { kind: 'track'; pts: { x: number; z: number }[]; skip: Set<number>; w: number; y: number; enabled?: () => boolean }
-export type Surface = Disc | Bridge | Ramp | Track
+export interface Track { kind: 'track'; pts: { x: number; z: number }[]; skip: Set<number>; w: number; y: number; heightAt?: (x: number, z: number, base: number) => number; enabled?: () => boolean }
+export interface TerrainSurface { kind: 'terrain'; heightAt: (x: number, z: number) => number | null; enabled?: () => boolean }
+export type Surface = Disc | Bridge | Ramp | Track | TerrainSurface
 
 export const surfaces: Surface[] = []
 export const colliders: { x: number; z: number; r: number; enabled?: () => boolean }[] = []
@@ -46,6 +47,7 @@ function segDist(px: number, pz: number, ax: number, az: number, bx: number, bz:
 function height(s: Surface, x: number, z: number): number | null {
   if (s.enabled && !s.enabled()) return null
   switch (s.kind) {
+    case 'terrain': return s.heightAt(x, z)
     case 'disc':
       return Math.hypot(x - s.x, z - s.z) <= s.r ? s.y : null
     case 'bridge': {
@@ -71,7 +73,7 @@ function height(s: Surface, x: number, z: number): number | null {
         const b = s.pts[(i + 1) % n]
         // cheap reject
         if (Math.abs(x - a.x) > 40 && Math.abs(x - b.x) > 40) continue
-        if (segDist(x, z, a.x, a.z, b.x, b.z).d <= s.w / 2) return s.y
+        if (segDist(x, z, a.x, a.z, b.x, b.z).d <= s.w / 2) return s.heightAt?.(x, z, s.y) ?? s.y
       }
       return null
     }

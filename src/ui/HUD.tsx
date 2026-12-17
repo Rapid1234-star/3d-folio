@@ -5,18 +5,28 @@ import { exitRace, fmt } from '../game/raceControl'
 import { setMuted } from '../audio'
 import { useLive, isTouchDevice } from './hooks'
 import { Minimap } from './Minimap'
+import { CHECKPOINTS } from '../game/circuitData'
+import { Icon, type IconName } from './Icon'
+
+function Tool({ icon, label, action }: { icon: IconName; label: string; action: () => void }) {
+  return (
+    <button className="ibtn" onClick={action} title={label} aria-label={label}>
+      <Icon name={icon} /><span aria-hidden="true">{label}</span>
+    </button>
+  )
+}
 
 function Speedo() {
   const speed = useLive(() => Math.round(live.speed * 3.6), 80)
   const meter = useLive(() => live.meter, 80)
   const boosting = useLive(() => live.boosting, 80)
-  const drifting = useLive(() => live.drifting, 80)
+  const status = boosting ? 'Boosting' : meter >= 1 ? 'Turbo ready' : 'Cooling'
   return (
     <div className={`speedo ${boosting ? 'boost' : ''}`}>
-      <div className="kmh"><b>{speed}</b><span>km/h</span></div>
-      <div className="meter" title="Drift to charge, Space to spend">
-        <i style={{ width: `${meter * 100}%` }} className={drifting ? 'hot' : ''} />
-        <span>{drifting ? 'DRIFTING' : meter > 0.95 ? 'TURBO FULL' : 'TURBO'}</span>
+      <div className="kmh"><b>{Math.abs(speed)}</b><span>km/h</span></div>
+      <div className="meter" role="meter" aria-label="Turbo readiness" aria-valuenow={Math.round(meter * 100)} aria-valuetext={status}>
+        <span><Icon name="bolt" size={14} />{status}</span>
+        <div><i style={{ transform: `scaleX(${meter})` }} /></div>
       </div>
     </div>
   )
@@ -27,13 +37,13 @@ function Progress() {
   const sparks = useStore((s) => s.sparks)
   const n = SECTION_ORDER.filter((k) => visited.includes(k)).length
   return (
-    <div className="chip progress">
-      <div className="dots" aria-label={`${n} of 5 islands lit`}>
+    <div className="chip progress" title={n === SECTION_ORDER.length ? 'Sky Lift unlocked' : 'Light every district to unlock the Sky Lift'}>
+      <span>Districts <b>{n}/{SECTION_ORDER.length}</b></span>
+      <div className="dots" aria-hidden="true">
         {SECTION_ORDER.map((k) => <i key={k} className={visited.includes(k) ? 'on' : ''} style={{ ['--c' as string]: ISLANDS[k].accent }} title={ISLANDS[k].tag} />)}
       </div>
-      <span>{n}/5 lit</span>
       <span className="sep" />
-      <span>✦ {sparks}</span>
+      <Icon name="spark" size={16} /><span>Sparks <b>{sparks}</b></span>
     </div>
   )
 }
@@ -44,17 +54,15 @@ function Clock() {
   const h = Math.floor(hour)
   const m = Math.floor((hour - h) * 60 / 10) * 10
   const night = hour < 5.5 || hour > 20.3
-  return <span className="chip small" title="T skips ahead, Y toggles rain">{wet ? '🌧' : night ? '🌙' : '☀'} {String(h).padStart(2, '0')}:{String(m).padStart(2, '0')}</span>
+  return <span className="chip small" title="T changes time of day · Y toggles rain"><Icon name={wet ? 'rain' : night ? 'moon' : 'sun'} size={18} />{String(h).padStart(2, '0')}:{String(m).padStart(2, '0')}</span>
 }
 
 function RaceHud() {
-  const mode = useStore((s) => s.mode)
   const race = useStore((s) => s.race)
   const ms = useLive(() => live.raceMs, 50)
   const lapMs = useLive(() => live.lapMs, 50)
   const cd = useLive(() => Math.ceil(live.countdown), 100)
   const bestLap = useStore((s) => s.bestLap)
-  if (mode !== 'circuit') return null
   return (
     <>
       <div className="racehud">
@@ -62,8 +70,8 @@ function RaceHud() {
         <div><small>TIME</small><b>{fmt(race.phase === 'finished' ? race.total : ms)}</b></div>
         <div><small>LAP TIME</small><b>{fmt(lapMs)}</b></div>
         <div><small>BEST</small><b>{bestLap ? fmt(bestLap) : '--'}</b></div>
-        <div><small>CP</small><b>{race.cp}/4</b></div>
-        <button className="ghost" onClick={() => exitRace()}>Exit race</button>
+        <div><small>CP</small><b>{race.cp}/{CHECKPOINTS.length}</b></div>
+        <button className="ghost" onClick={() => exitRace()}>Exit</button>
       </div>
       {race.phase === 'countdown' && cd > 0 && <div className="countdown" key={cd}>{cd}</div>}
       {race.phase === 'running' && ms < 900 && <div className="countdown go">GO!</div>}
@@ -96,7 +104,7 @@ function Toasts() {
   const toasts = useStore((s) => s.toasts)
   return (
     <div className="toasts" aria-live="polite">
-      {toasts.map((t) => <div key={t.id} className={`toast ${t.kind ?? ''}`}>{t.text}</div>)}
+      {toasts.slice(-2).map((t) => <div key={t.id} className={`toast ${t.kind ?? ''}`}>{t.text}</div>)}
     </div>
   )
 }
@@ -110,26 +118,30 @@ export function HUD() {
   const setGarage = useStore((s) => s.setGarage)
   const setFastNav = useStore((s) => s.setFastNav)
   const setAch = useStore((s) => s.setAchievementsOpen)
+  const racing = useStore((s) => s.mode === 'circuit')
   const touch = isTouchDevice()
   if (!started) return <Flash />
   const cycle = () => setQuality(quality === 'low' ? 'medium' : quality === 'medium' ? 'high' : 'low')
   return (
-    <>
+    <div className={`hud ${touch ? 'mobile' : ''} ${racing ? 'racing' : ''}`}>
       <Flash />
       <Toasts />
-      <div className="top-left"><Progress /><Clock /></div>
-      <div className="top-right">
-        <button className="ibtn" onClick={() => setFastNav(true)} title="All sections" aria-label="All sections">☰</button>
-        <button className="ibtn" onClick={() => setGarage(true)} title="Garage" aria-label="Garage">🎨</button>
-        <button className="ibtn" onClick={() => setAch(true)} title="Achievements" aria-label="Achievements">🏆</button>
-        <button className="ibtn" onClick={() => { toggleMute(); setMuted(!muted) }} title="Sound" aria-label="Toggle sound">{muted ? '🔇' : '🔊'}</button>
-        <button className="ibtn txt" onClick={cycle} title="Graphics quality" aria-label="Graphics quality">{quality[0].toUpperCase()}</button>
-      </div>
-      <RaceHud />
+      {racing ? <RaceHud /> : (
+        <div className="hud-row">
+          <div className="top-left"><Progress /><Clock /></div>
+          <div className="top-right">
+            <Tool icon="menu" label="All sections" action={() => setFastNav(true)} />
+            <Tool icon="garage" label="Garage" action={() => setGarage(true)} />
+            <Tool icon="trophy" label="Achievements" action={() => setAch(true)} />
+            <Tool icon={muted ? 'muted' : 'sound'} label={muted ? 'Unmute sound' : 'Mute sound'} action={() => { toggleMute(); setMuted(!muted) }} />
+            <Tool icon="graphics" label={`Graphics: ${quality}`} action={cycle} />
+          </div>
+        </div>
+      )}
       <Rings />
-      {!touch && <div className="keys">WASD drive · Shift drift · Space turbo · R reset</div>}
+      {!touch && <div className="keys"><kbd>WASD</kbd> Drive <kbd>Shift</kbd> Turbo <kbd>Space</kbd> Jump <kbd>R</kbd> Reset</div>}
       <div className="bottom-left"><Minimap /></div>
       <Speedo />
-    </>
+    </div>
   )
 }

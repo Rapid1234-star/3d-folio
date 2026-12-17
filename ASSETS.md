@@ -6,7 +6,9 @@ Only CC0 / permissive licenses are allowed. Nothing is copied from any other por
 ## Created in this project (original work)
 | Item | Type | Source | License |
 | --- | --- | --- | --- |
-| All 3D geometry (buggy, islands, buildings, NPCs, beacon, track) | Models | Procedurally generated in code (`src/game/*`) | Own work |
+| Rally car, valley, landmarks, animated townsfolk, vegetation, beacon, lift and track | Models | Procedural meshes, instanced foliage and batched geometry in `src/game/` and `src/game/district/` | Own work |
+| AAYAN DESAI block lettering | Model | Hand-drawn polygon outlines in `src/game/PlazaLetters.tsx` | Own work |
+| HUD icons | SVG | `src/ui/Icon.tsx` | Own work |
 | Sky, clouds, beams, particles | Shaders / procedural | Written in this repo | Own work |
 | Music, engine and effect sounds | Audio | Synthesised live with the Web Audio API (`src/audio.ts`) | Own work |
 | World layout, track layout, lore, UI design | Design | Original to this project | Own work |
@@ -23,6 +25,9 @@ Only CC0 / permissive licenses are allowed. Nothing is copied from any other por
 | zustand | MIT |
 | gsap | GSAP Standard "no charge" license (free for this use) |
 | Baloo 2, DM Sans (Google Fonts) | SIL Open Font License 1.1 |
+
+## Model sourcing — 2026-12-17
+The Kenney Nature Kit download site was unreachable during implementation. No third-party GLB, texture pack, or character rig was imported. There are no glTF files to compress. The valley uses shared vertex buffers, culling tiles, batched meshes and instancing instead.
 
 ## Optional CC0 packs (not used yet)
 If external models are added later, log them here BEFORE committing:

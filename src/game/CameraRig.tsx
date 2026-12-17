@@ -49,8 +49,9 @@ export function CameraRig() {
       let d = target - ang.current
       d = Math.atan2(Math.sin(d), Math.cos(d))
       ang.current += d * (1 - Math.exp(-4.5 * dt))
-      const dist = 10 + Math.min(sp, 52) * 0.085 + (car.boosting ? 1.8 : 0)
-      const hgt = 4.6 + (car.grounded ? 0 : car.vy * 0.02)
+      const portrait = THREE.MathUtils.smoothstep(1 - cam.aspect, 0, .62)
+      const dist = 10 + portrait * 6 + Math.min(sp, 52) * 0.085 + (car.boosting ? 1.8 : 0)
+      const hgt = 4.6 + portrait * 3 + (car.grounded ? 0 : car.vy * 0.02)
       tmp.set(car.x - Math.sin(ang.current) * dist, car.y + hgt, car.z - Math.cos(ang.current) * dist)
       pos.current.lerp(tmp, 1 - Math.exp(-7 * dt))
       look.set(car.x + Math.sin(ang.current) * 6, car.y + 1.6, car.z + Math.cos(ang.current) * 6)
@@ -62,7 +63,7 @@ export function CameraRig() {
         pos.current.copy(tmp)
         lookAt.current.copy(look)
       }
-      targetFov = 62 + Math.min(sp / 52, 1) * 10 + (car.boosting ? 6 : 0)
+      targetFov = 62 + portrait * 15 + Math.min(sp / 52, 1) * 10 + (car.boosting ? 6 : 0)
     }
 
     camera.position.copy(pos.current)

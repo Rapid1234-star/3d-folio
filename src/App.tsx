@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { HUD } from './ui/HUD'
 import { Achievements, FastNav, Garage, RaceResults, SectionOverlay, StartScreen } from './ui/Panels'
 import { TouchControls } from './ui/TouchControls'
@@ -8,25 +8,23 @@ const Scene = lazy(() => import('./Scene'))
 function hasWebGL() {
   try {
     const c = document.createElement('canvas')
-    return !!(c.getContext('webgl2') || c.getContext('webgl'))
+    return !!c.getContext('webgl2')
   } catch { return false }
 }
 
 export default function App() {
-  if (!hasWebGL()) {
+  const [supported] = useState(hasWebGL)
+  if (!supported) {
     return (
-      <div className="start">
-        <div className="start-card">
-          <h1>Sky<br />Courier</h1>
-          <p className="lore">WebGL is not available in this browser, so the 3D world can't start. The plain portfolio sections are listed below.</p>
-          <FastNav />
-        </div>
-      </div>
+      <>
+        <FastNav fallback />
+        <SectionOverlay />
+      </>
     )
   }
   return (
     <>
-      <Suspense fallback={<div className="loading">Loading the archipelago…</div>}>
+      <Suspense fallback={<div className="loading">Loading Lantern Valley…</div>}>
         <Scene />
       </Suspense>
       <HUD />

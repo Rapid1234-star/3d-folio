@@ -1,5 +1,6 @@
-import { ISLANDS, SECTION_ORDER, type IslandDef, type IslandId, type SectionId } from './config'
-import { addSurface, bridgeBetween, type Bridge, type Ramp } from './surfaces'
+import { GRAVITY, ISLANDS, SECTION_ORDER, type IslandDef, type IslandId, type SectionId } from './config'
+import { addCollider, addSurface, bridgeBetween, type Bridge, type Ramp } from './surfaces'
+import { EDGE, terrainHeight } from './terrainData'
 import { useStore } from '../store'
 
 export const allDelivered = () => {
@@ -21,12 +22,15 @@ export const BRIDGES: BridgeDef[] = []
 
 for (const id of SECTION_ORDER) {
   const isl = ISLANDS[id]
-  BRIDGES.push({ id: `spoke-${id}`, b: bridgeBetween(hub, isl, 14), energy: false, from: hub, to: isl })
+  const b = bridgeBetween(hub, isl, 14)
+  // Lead the east and west roads around the garage and lift entrances.
+  if (id === 'experience' || id === 'education') b.az = 17
+  BRIDGES.push({ id: `spoke-${id}`, b, energy: false, from: hub, to: isl })
 }
 for (let i = 0; i < SECTION_ORDER.length; i++) {
   const a = ISLANDS[SECTION_ORDER[i]]
   const b = ISLANDS[SECTION_ORDER[(i + 1) % SECTION_ORDER.length]]
-  BRIDGES.push({ id: `ring-${a.id}-${b.id}`, b: bridgeBetween(a, b, 12, allDelivered), energy: true, from: a, to: b })
+  BRIDGES.push({ id: `ring-${a.id}-${b.id}`, b: bridgeBetween(a, b, 12), energy: false, from: a, to: b })
 }
 BRIDGES.push({ id: 'spoke-secret', b: bridgeBetween(hub, ISLANDS.secret, 14, secretOpen), energy: true, from: hub, to: ISLANDS.secret })
 
@@ -58,24 +62,19 @@ export const PADS: Pad[] = [
   })),
   { id: 'secret', kind: 'section', island: 'secret', x: ISLANDS.secret.x, z: ISLANDS.secret.z - 10, y: ISLANDS.secret.y, r: 5.2, section: 'secret', label: 'Secret' },
   { id: 'garage', kind: 'garage', island: 'hub', x: Math.cos(0.1) * 19, z: Math.sin(0.1) * 19, y: 0, r: 4.5, label: 'Garage' },
-  { id: 'race', kind: 'race', island: 'hub', x: Math.cos(Math.PI * 0.97) * 27, z: Math.sin(Math.PI * 0.97) * 27, y: 0, r: 5.5, label: 'Time Trial' },
+  { id: 'race', kind: 'race', island: 'hub', x: Math.cos(Math.PI * 0.97) * 27, z: Math.sin(Math.PI * 0.97) * 27, y: 0, r: 5.5, label: 'Sky Lift' },
 ]
 
 export const SPAWN = { x: 6, y: 0, z: 23, h: Math.PI + 0.15 }
 
 // ----- stunt ramp + ring jump on the Skills island -----
 const sk = ISLANDS.skills
-const outDx = sk.x - hub.x
-const outDz = sk.z - hub.z
-const outL = Math.hypot(outDx, outDz)
-export const OUT = { x: outDx / outL, z: outDz / outL }
+export const OUT = { x: Math.cos(.1), z: -Math.sin(.1) }
 export const JUMP = {
   heading: Math.atan2(OUT.x, OUT.z),
   rampLen: 14,
   rampH: 4.4,
   rampDist: sk.r - 14,
-  platformDist: sk.r + 32,
-  platformR: 18,
 }
 
 export const RAMPS: (Ramp & { id: string })[] = []
@@ -93,6 +92,9 @@ let worldRegistered = false
 export function registerWorld() {
   if (worldRegistered) return
   worldRegistered = true
+  addSurface({ kind: 'terrain', heightAt: (x, z) => Math.max(Math.abs(x), Math.abs(z)) < EDGE ? terrainHeight(x, z) : null })
+  const secret = ISLANDS.secret
+  addCollider(secret.x, secret.z, secret.r, () => !secretOpen())
   for (const k of Object.values(ISLANDS)) {
     addSurface({
       kind: 'disc',
@@ -100,29 +102,24 @@ export function registerWorld() {
       enabled: k.id === 'secret' ? secretOpen : undefined,
     })
   }
-  // floating ring platform beyond the skills ramp
-  addSurface({ kind: 'disc', x: sk.x + OUT.x * JUMP.platformDist, z: sk.z + OUT.z * JUMP.platformDist, r: JUMP.platformR, y: sk.y })
-  for (const b of BRIDGES) addSurface(b.b)
-  // stunt ramp on the skills island (aimed outward)
+  // Roads and the jump runout are painted directly on the continuous terrain.
   addRamp('skills-jump', sk, JUMP.rampDist + JUMP.rampLen / 2, JUMP.heading, JUMP.rampLen, JUMP.rampH, 9, OUT.x, OUT.z)
-  // kicker ramps for airtime on the projects island and the hub
+  // Keep the plaza clear for the lift and district approaches.
   const pr = ISLANDS.projects
   const ang = Math.atan2(pr.x - hub.x, pr.z - hub.z) // pointing away from the hub
   addRamp('projects-kick', pr, 21, ang, 9, 2.4, 7, Math.sin(ang), Math.cos(ang))
-  const hubAng = Math.atan2(-0.48, -0.87)
-  addRamp('hub-kick', hub, 26.5, hubAng, 9, 2.4, 7, Math.sin(hubAng), Math.cos(hubAng))
 }
 
-/** Rings along the nominal jump arc (speed 40 u/s). */
+/** Centre each ring between the cruising and turbo trajectories. */
 export function jumpRings() {
-  const v = 40
+  const v = 39
   const vy = (v * JUMP.rampH) / JUMP.rampLen
   const out: { x: number; y: number; z: number; id: string }[] = []
-  const ts = [0.22, 0.38, 0.54, 0.7, 0.86]
+  const ts = [0.11, 0.22, 0.33, 0.44, 0.55]
   const startDist = JUMP.rampDist + JUMP.rampLen
   ts.forEach((t, i) => {
     const d = startDist + v * t
-    const y = sk.y + JUMP.rampH + vy * t - 0.5 * 38 * t * t
+    const y = sk.y + JUMP.rampH + 1 + vy * t - 0.5 * GRAVITY * t * t
     out.push({ id: `ring${i}`, x: sk.x + OUT.x * d, y, z: sk.z + OUT.z * d })
   })
   return out

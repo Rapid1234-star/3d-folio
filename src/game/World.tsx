@@ -2,24 +2,21 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import gsap from 'gsap'
-import { ALL_ISLANDS, ISLANDS, SECTION_ORDER } from './config'
+import { ALL_ISLANDS, CIRCUIT_ORIGIN, ISLANDS, SECTION_ORDER } from './config'
 import { Island } from './Islands'
-import { G, glow, toon } from './materials'
-import { car } from './carPhysics'
+import { G, glow, toon, wedge } from './materials'
+import { car, placeCar, respawnCar } from './carPhysics'
 import { Label } from './props'
-import { BRIDGES, JUMP, OUT, PADS, RAMPS, allDelivered, jumpRings, registerWorld, secretOpen, type BridgeDef, type Pad } from './worldData'
+import { BRIDGES, JUMP, PADS, RAMPS, allDelivered, jumpRings, registerWorld, secretOpen, type Pad } from './worldData'
 import { cine } from './CameraRig'
 import { live, useStore } from '../store'
 import { sfx } from '../audio'
 import { startRace } from './raceControl'
-import { surfaces } from './surfaces'
+import { Terrain } from './Terrain'
+import { PlazaLetters } from './PlazaLetters'
+import { EDGE, LAKE, smooth, terrainHeight } from './terrainData'
 
-let registered = false
-function ensureRegistered() {
-  if (registered) return
-  registered = true
-  registerWorld()
-}
+const lift = PADS.find(p => p.kind === 'race')!
 
 // ───────── beams (Dynamax-style light pillars) ─────────
 const beamVert = /* glsl */ `
@@ -33,7 +30,8 @@ void main(){
   float stripes = 0.5 + 0.5 * sin(vUv.x * 62.8 * 2.0 + uTime * 1.6 - h * 18.0);
   float fine = 0.5 + 0.5 * sin(h * 90.0 - uTime * 7.0 + vUv.x * 30.0);
   float fade = (1.0 - smoothstep(0.35, 1.0, h)) * smoothstep(0.0, 0.03, h);
-  float a = (0.25 + 0.5 * stripes + 0.25 * fine) * fade * uAlpha * uBoot;
+  float nearFade = smoothstep(18.0, 43.0, 1.0 / gl_FragCoord.w);
+  float a = (0.25 + 0.5 * stripes + 0.25 * fine) * fade * uAlpha * uBoot * nearFade;
   gl_FragColor = vec4(uColor * (1.4 + stripes * 1.2), a);
 }`
 
@@ -50,7 +48,7 @@ function BeamMat({ color, alpha = 0.8, boot }: { color: string; alpha?: number; 
 }
 
 function IslandBeam({ pad }: { pad: Pad }) {
-  const visited = useStore((s) => s.visited.includes(pad.id as never))
+  const visited = useStore((s) => !!pad.section && s.visited.includes(pad.section))
   const boot = useMemo(() => ({ value: 0 }), [])
   useEffect(() => { gsap.to(boot, { value: visited ? 1 : 0, duration: 1.6, ease: 'power2.out' }) }, [visited, boot])
   const col = ISLANDS[pad.island].accent
@@ -108,89 +106,55 @@ function BigBeam() {
 function Celebration() {
   const pending = useStore((s) => s.celebrate)
   const overlay = useStore((s) => s.overlay)
-  useEffect(() => {
-    if (!pending || overlay !== null) return
-    const st = useStore.getState()
-    st.setCelebrate(false)
-    sfx.beacon()
-    st.toast('The grid is lit! The Dawn Beacon is awake.')
-    setTimeout(() => st.toast('A secret island rises to the south...'), 2600)
-    cine.active = true
-    cine.pos.set(-70, 26, 90)
-    cine.look.set(0, 60, 0)
-    cine.k = 1.4
-    const tl = gsap.timeline()
-    tl.to({}, { duration: 2.2 })
-      .call(() => { cine.pos.set(60, 36, 70); cine.look.set(0, 120, 0) })
-      .to({}, { duration: 3.2 })
-      .call(() => { cine.pos.set(5, 40, 250); cine.look.set(5, 20, 285); cine.k = 1.1 })
-      .to({}, { duration: 3.6 })
-      .call(() => { cine.active = false })
-    return () => { /* timeline intentionally runs to completion */ }
-  }, [pending, overlay])
-  return null
-}
-
-// ───────── bridges ─────────
-function BridgeMesh({ def }: { def: BridgeDef }) {
-  const { b, energy } = def
-  const group = useRef<THREE.Group>(null)
-  const k = useRef(energy ? 0 : 1)
-  const dx = b.bx - b.ax
-  const dz = b.bz - b.az
-  const L = Math.hypot(dx, dz)
-  const pitch = -Math.atan2(b.by - b.ay, L)
-  const mid: [number, number, number] = [(b.ax + b.bx) / 2, (b.ay + b.by) / 2, (b.az + b.bz) / 2]
-  const heading = Math.atan2(dx, dz)
-  const len = Math.hypot(L, b.by - b.ay)
-  const hue = energy ? '#ff8fb1' : '#e8b89a'
-
+  const elapsed = useRef(0)
+  const confetti = useRef<THREE.InstancedMesh>(null)
+  const obj = useMemo(() => new THREE.Object3D(), [])
   useFrame((_, dt) => {
-    const g = group.current
-    if (!g || !energy) return
-    const on = b.enabled ? b.enabled() : true
-    k.current += ((on ? 1 : 0) - k.current) * Math.min(1, dt * 0.8)
-    g.visible = k.current > 0.01
-    g.scale.set(1, 1, Math.max(0.001, k.current))
+    const mesh = confetti.current!
+    const st = useStore.getState()
+    if (pending && overlay === null && !cine.active && st.mode === 'hub') {
+      st.setCelebrate(false)
+      st.toast('Dawn Beacon lit! Sky Lift and Starlit Observatory unlocked.')
+      sfx.beacon()
+      cine.active = true
+      live.countdown = 6.5
+      cine.k = 2.4
+      elapsed.current = .001
+      mesh.visible = true
+      const palette = ALL_ISLANDS.map(t => new THREE.Color(t.accent))
+      for (let i = 0; i < mesh.count; i++) mesh.setColorAt(i, palette[i % palette.length])
+      mesh.instanceColor!.needsUpdate = true
+    }
+    if (!elapsed.current) return
+    elapsed.current += Math.min(dt, .06)
+    const t = elapsed.current
+    if (t >= 6.5 || !allDelivered() || st.mode !== 'hub') {
+      elapsed.current = 0
+      if (st.mode === 'hub') live.countdown = 0
+      mesh.visible = cine.active = false
+      return
+    }
+    if (t < 4) {
+      cine.pos.set(Math.sin(t * .46 - .9) * 65, 26 + t * 4, Math.cos(t * .46 - .9) * 65)
+      cine.look.set(0, 28, 0)
+    } else {
+      cine.pos.set(32, 35, 236)
+      cine.look.set(5, 22, 285)
+    }
+    for (let i = 0; i < mesh.count; i++) {
+      const u = Math.max(0, t - 1 - (i % 7) * .13)
+      const a = i * 2.39996, r = (10 + i % 29) * (1 - Math.exp(-2 * u))
+      obj.position.set(Math.sin(a) * r, 22 + u * (12 + i % 13 - 7 * u), Math.cos(a) * r)
+      obj.rotation.set(u * 8 + i, a, i + u * 5)
+      obj.scale.set(.56, .98, .08).multiplyScalar(Math.min(u * 7, 1))
+      obj.updateMatrix()
+      mesh.setMatrixAt(i, obj.matrix)
+    }
+    mesh.instanceMatrix.needsUpdate = true
   })
-
-  return (
-    <group ref={group} position={mid} rotation={[0, heading, 0]}>
-      <group rotation={[pitch, 0, 0]}>
-        {energy ? (
-          <>
-            <mesh geometry={G.box} material={glow(hue, 1.1, 0.55)} position={[0, -0.25, 0]} scale={[b.w, 0.3, len]} />
-            <mesh geometry={G.box} material={toon('#5a3d73')} position={[0, -0.7, 0]} scale={[b.w - 1, 0.5, len]} />
-            {[-1, 1].map((s) => <mesh key={s} geometry={G.box} material={glow('#fff0a0', 2.4)} position={[s * (b.w / 2 - 0.2), 0.3, 0]} scale={[0.25, 0.25, len]} />)}
-          </>
-        ) : (
-          <>
-            <mesh geometry={G.box} material={toon(hue)} position={[0, -0.4, 0]} scale={[b.w, 0.8, len]} />
-            <mesh geometry={G.box} material={toon('#fff1de')} position={[0, 0.02, 0]} scale={[0.35, 0.06, len]} />
-            {[-1, 1].map((s) => (
-              <group key={s}>
-                <mesh geometry={G.box} material={toon('#5a3d73')} position={[s * (b.w / 2 - 0.2), 0.35, 0]} scale={[0.4, 0.7, len]} />
-                <mesh geometry={G.box} material={glow('#ffd98a', 1.6)} position={[s * (b.w / 2 - 0.2), 0.78, 0]} scale={[0.16, 0.1, len]} />
-              </group>
-            ))}
-          </>
-        )}
-      </group>
-    </group>
-  )
-}
-
-// ───────── ramps ─────────
-function wedge(w: number, len: number, h: number) {
-  const s = new THREE.Shape()
-  s.moveTo(-len / 2, 0)
-  s.lineTo(len / 2, 0)
-  s.lineTo(len / 2, h)
-  s.closePath()
-  const g = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false })
-  g.translate(0, 0, -w / 2)
-  g.rotateY(-Math.PI / 2)
-  return g
+  return <instancedMesh ref={confetti} args={[G.box, undefined, 320]} visible={false} frustumCulled={false}>
+    <meshBasicMaterial />
+  </instancedMesh>
 }
 
 function RampMesh({ r }: { r: (typeof RAMPS)[number] }) {
@@ -198,27 +162,12 @@ function RampMesh({ r }: { r: (typeof RAMPS)[number] }) {
   const big = r.id === 'skills-jump'
   return (
     <group position={[r.x, r.base, r.z]} rotation={[0, r.heading, 0]}>
-      <mesh geometry={geo} material={toon(big ? '#ff6f61' : '#ffb347')} />
+      <mesh geometry={geo} material={toon(big ? '#ff6f61' : '#ffb347')} castShadow receiveShadow />
       <mesh geometry={G.box} material={glow('#fff0a0', 2)} position={[-r.w / 2, r.h + 0.15, r.len / 2]} scale={[0.3, 0.3, 0.3]} />
       <mesh geometry={G.box} material={glow('#fff0a0', 2)} position={[r.w / 2, r.h + 0.15, r.len / 2]} scale={[0.3, 0.3, 0.3]} />
       {[-0.25, 0.1, 0.45].map((t) => (
         <mesh key={t} geometry={G.box} material={toon('#fff1de')} position={[0, r.h * (0.5 + t) + 0.05, r.len * t]} scale={[r.w * 0.6, 0.06, 0.6]} rotation={[-Math.atan2(r.h, r.len), 0, 0]} />
       ))}
-    </group>
-  )
-}
-
-function RingPlatform() {
-  const sk = ISLANDS.skills
-  const x = sk.x + OUT.x * JUMP.platformDist
-  const z = sk.z + OUT.z * JUMP.platformDist
-  return (
-    <group position={[x, sk.y, z]}>
-      <mesh geometry={G.cyl12} material={toon('#a4d6b0')} position={[0, -0.6, 0]} scale={[JUMP.platformR, 1.2, JUMP.platformR]} />
-      <mesh geometry={G.cyl12} material={toon('#fff1de')} position={[0, -1.4, 0]} scale={[JUMP.platformR + 0.5, 0.6, JUMP.platformR + 0.5]} />
-      <mesh geometry={G.cone8} material={toon('#b57b72')} position={[0, -9.5, 0]} scale={[JUMP.platformR * 0.9, 14, JUMP.platformR * 0.9]} rotation={[Math.PI, 0, 0]} />
-      <mesh geometry={G.torus} material={glow('#ffd166', 1.8)} position={[0, 0.2, 0]} scale={[JUMP.platformR * 0.8, JUMP.platformR * 0.8, 1]} rotation={[Math.PI / 2, 0, 0]} />
-      <Label p={[0, 4, 0]} text="Ring Platform" sub="5 rings · stick the landing" c="#ffd166" />
     </group>
   )
 }
@@ -246,7 +195,7 @@ function Rings() {
       const dx = car.x - d.x
       const dy = car.y + 1 - d.y
       const dz = car.z - d.z
-      if (dx * dx + dy * dy + dz * dz < 4.6 * 4.6) {
+      if (dx * dx + dy * dy + dz * dz < 2.85 * 2.85) {
         got.current[i] = true
         count.current++
         sfx.ring()
@@ -262,8 +211,9 @@ function Rings() {
     <>
       {defs.map((d, i) => (
         <group key={d.id} position={[d.x, d.y, d.z]} rotation={[0, JUMP.heading, 0]} ref={(g) => { if (g) refs.current[i] = g }}>
-          <mesh geometry={G.torus} material={glow('#ffd166', 2.4)} scale={[4, 4, 4]} />
-          <mesh geometry={G.torus} material={glow('#ff6f61', 1.6)} scale={[3.3, 3.3, 3.3]} />
+          <mesh material={glow('#ffcd61', 1.27)}>
+            <torusGeometry args={[2.65, .12, 6, 36]} />
+          </mesh>
         </group>
       ))}
     </>
@@ -273,45 +223,108 @@ function Rings() {
 // ───────── delivery pads ─────────
 function PadMesh({ pad }: { pad: Pad }) {
   const ring = useRef<THREE.Mesh>(null)
+  const caption = useRef<THREE.Group>(null)
   const done = useStore((s) => (pad.section ? s.visited.includes(pad.section) : false))
-  const color = pad.kind === 'garage' ? '#ff6f61' : pad.kind === 'race' ? '#2bb7b3' : done ? '#ffd166' : ISLANDS[pad.island].accent
+  const ready = useStore(s => pad.kind === 'race' && SECTION_ORDER.every(k => s.visited.includes(k)))
+  const color = pad.kind === 'garage' ? '#ff6f61' : pad.kind === 'race' ? (ready ? '#2bb7b3' : '#ffba55') : done ? '#ffd166' : ISLANDS[pad.island].accent
   useFrame(({ clock }) => {
-    if (ring.current) ring.current.scale.setScalar(1 + Math.sin(clock.elapsedTime * 3) * 0.04)
+    if (caption.current) caption.current.visible = Math.hypot(car.x - pad.x, car.z - pad.z) > pad.r + 3
+    if (ring.current) {
+      const r = pad.r * (1 + Math.sin(clock.elapsedTime * 3) * .025)
+      ring.current.scale.set(r, r, 1)
+    }
   })
   return (
     <group position={[pad.x, pad.y + 0.12, pad.z]}>
       <mesh geometry={G.cyl12} material={glow(color, 0.55, 0.35)} scale={[pad.r, 0.05, pad.r]} />
-      <mesh ref={ring} geometry={G.torus} material={glow(color, 2)} scale={[pad.r, pad.r, 1]} rotation={[Math.PI / 2, 0, 0]} />
-      {pad.kind === 'section' && !done && <Label p={[0, 6, 0]} width={6} text="Deliver spark" sub={pad.label} c={color} />}
-      {pad.kind === 'section' && done && <Label p={[0, 6, 0]} width={6} text={pad.label} sub="open again" c={color} />}
+      <mesh ref={ring} material={glow(color, 1.24)} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[1, .037, 6, 44]} />
+      </mesh>
+      {pad.kind === 'section' && <group ref={caption}><Label p={[0, 6, 0]} text={pad.label} sub={done ? 'Open again' : 'Deliver spark'} c={color} /></group>}
+      {pad.kind === 'race' && <Label p={[0, 8, 0]} width={8} text={pad.label} sub={ready ? 'Skyline Circuit' : 'Light all districts'} c={color} />}
+      {pad.kind === 'garage' && <Label p={[0, 5, 0]} text={pad.label} sub="Customise car" c={color} />}
     </group>
   )
 }
 
 function PadSystem() {
   const inside = useRef<Record<string, boolean>>({})
-  useFrame(() => {
+  const ride = useRef<{ t: number; h: number; x: number; z: number } | null>(null)
+  const deck = useRef<THREE.Group>(null)
+  const unlocked = useStore(s => SECTION_ORDER.every(id => s.visited.includes(id)))
+  useFrame((_, dt) => {
     const st = useStore.getState()
     if (!st.started || st.mode !== 'hub') return
+    const ascent = ride.current
+    if (ascent) {
+      ascent.t += Math.min(.06, dt)
+      const t = ascent.t
+      live.countdown = Math.max(0, 3.9 - t)
+      const center = smooth(0, .55, t)
+      const y = CIRCUIT_ORIGIN.y * smooth(.45, 3.9, t)
+      const angle = ascent.h + .75 * t
+      const x = THREE.MathUtils.lerp(ascent.x, lift.x, center)
+      const z = THREE.MathUtils.lerp(ascent.z, lift.z, center)
+      placeCar(x, y, z, ascent.h)
+      deck.current!.position.y = y
+      cine.pos.set(x - Math.sin(angle) * 16, y + 8, z - Math.cos(angle) * 16)
+      cine.look.set(x, y + 1, z)
+      if (t >= 3.9 || !allDelivered()) {
+        ride.current = null
+        deck.current!.position.y = 0
+        cine.active = false
+        if (allDelivered()) startRace()
+        else {
+          live.countdown = 0
+          placeCar(lift.x, lift.y, lift.z, ascent.h)
+        }
+      }
+      return
+    }
+    if (cine.active || live.countdown > 0 || st.overlay || st.fastNav || st.garage || st.achievementsOpen) return
+    if ((Math.hypot(car.x - LAKE.x, car.z - LAKE.z) < 82 && car.y < LAKE.y - .7) ||
+        Math.max(Math.abs(car.x), Math.abs(car.z)) >= EDGE - 16) {
+      respawnCar()
+      return
+    }
     for (const pad of PADS) {
       if (pad.id === 'secret' && !secretOpen()) continue
       const d = Math.hypot(car.x - pad.x, car.z - pad.z)
       const on = d < pad.r && car.grounded && Math.abs(car.y - pad.y) < 2.5
       if (on && !inside.current[pad.id]) {
         inside.current[pad.id] = true
-        trigger(pad)
+        if (pad.kind !== 'race') trigger(pad)
+        else if (!allDelivered()) st.toast(`Light all ${SECTION_ORDER.length} districts to unlock the Sky Lift.`)
+        else {
+          ride.current = { t: 0, h: car.h, x: car.x, z: car.z }
+          live.countdown = 3.9
+          cine.active = true
+          cine.k = 9
+          cine.pos.set(car.x - Math.sin(car.h) * 12, 6, car.z - Math.cos(car.h) * 12)
+          cine.look.set(car.x, 1, car.z)
+          sfx.beacon()
+        }
       } else if (d > pad.r + 4) {
         inside.current[pad.id] = false
       }
     }
   })
-  return null
+  return <group position={[lift.x, lift.y, lift.z]}>
+    <group ref={deck}>
+      <mesh geometry={G.cyl12} material={toon('#4d506e')} position={[0, -.42, 0]} scale={[5.9, .96, 5.9]} />
+      <mesh geometry={G.cyl12} material={glow(unlocked ? '#83fff1' : '#ffd598', 1.3)} position={[0, -.54, 0]} scale={[6.04, .24, 6.04]} />
+      {Array.from({ length: 8 }, (_, i) => (
+        <group key={i} rotation={[0, i * Math.PI / 4, 0]}>
+          <mesh geometry={G.box} material={glow(unlocked ? '#a4ffed' : '#ffc28a', 1.18)} position={[0, .086, 4.5]} scale={[.33, .04, .93]} />
+        </group>
+      ))}
+    </group>
+  </group>
 }
 
 function trigger(pad: Pad) {
   const st = useStore.getState()
   if (pad.kind === 'garage') { st.setGarage(true); return }
-  if (pad.kind === 'race') { startRace(); return }
   if (!pad.section) return
   const first = st.deliver(pad.section)
   st.openOverlay(pad.section)
@@ -322,7 +335,7 @@ function trigger(pad: Pad) {
   if (first) {
     sfx.deliver()
     const n = SECTION_ORDER.filter((k) => useStore.getState().visited.includes(k)).length
-    st.toast(`Spark delivered! ${n}/5 islands lit`)
+    st.toast(`Spark delivered! ${n}/${SECTION_ORDER.length} districts lit`)
     if (live.hour < 5.5 || live.hour > 20) st.unlock('night')
     if (n === SECTION_ORDER.length) st.setCelebrate(true)
   }
@@ -330,20 +343,20 @@ function trigger(pad: Pad) {
 
 // ───────── collectible sparks ─────────
 function buildSparks() {
-  const out: { id: string; x: number; y: number; z: number }[] = []
+  const out: { id: string; x: number; y: number; z: number; secret: boolean }[] = []
   let n = 0
-  const push = (x: number, y: number, z: number) => out.push({ id: `sp${n++}`, x, y, z })
+  const push = (x: number, z: number, secret: boolean) => out.push({ id: `sp${n++}`, x, y: terrainHeight(x, z) + 1.6, z, secret })
   for (const d of BRIDGES) {
     const { b } = d
     const ts = d.energy ? [0.4, 0.6] : [0.3, 0.5, 0.7]
-    for (const t of ts) push(b.ax + (b.bx - b.ax) * t, b.ay + (b.by - b.ay) * t + 1.6, b.az + (b.bz - b.az) * t)
+    for (const t of ts) push(b.ax + (b.bx - b.ax) * t, b.az + (b.bz - b.az) * t, d.energy)
   }
   for (const isl of ALL_ISLANDS) {
     const e = Math.atan2(ISLANDS.hub.z - isl.z, ISLANDS.hub.x - isl.x)
     const k = isl.id === 'hub' ? 4 : 2
     for (let i = 0; i < k; i++) {
       const a = isl.id === 'hub' ? (i / k) * Math.PI * 2 + 0.7 : e + Math.PI + (i - 0.5) * 1.2
-      push(isl.x + Math.cos(a) * (isl.r - 7), isl.y + 1.6, isl.z + Math.sin(a) * (isl.r - 7))
+      push(isl.x + Math.cos(a) * (isl.r - 7), isl.z + Math.sin(a) * (isl.r - 7), isl.id === 'secret')
     }
   }
   return out
@@ -360,11 +373,11 @@ function Sparks() {
     if (!m) return
     const t = clock.elapsedTime
     const st = useStore.getState()
-    const open = allDelivered()
-    const sOpen = secretOpen()
+    if (st.mode !== 'hub') return
+    const open = secretOpen()
     for (let i = 0; i < list.length; i++) {
       const s = list[i]
-      const hidden = collected.current.has(s.id) || (isHiddenSpark(s, open, sOpen))
+      const hidden = collected.current.has(s.id) || (s.secret && !open)
       if (hidden) {
         dummy.scale.setScalar(0.0001)
         dummy.position.set(0, -999, 0)
@@ -387,40 +400,30 @@ function Sparks() {
   )
 }
 
-/** Sparks on energy bridges / secret island only exist after unlock. */
-function isHiddenSpark(s: { x: number; y: number; z: number }, open: boolean, sOpen: boolean) {
-  if (open && sOpen) return false
-  // are we on a locked surface? check against disabled surfaces
-  for (const sf of surfaces) {
-    if (sf.enabled && !sf.enabled()) {
-      if (sf.kind === 'bridge') {
-        const dx = sf.bx - sf.ax, dz = sf.bz - sf.az
-        const l2 = dx * dx + dz * dz
-        const t = Math.max(0, Math.min(1, ((s.x - sf.ax) * dx + (s.z - sf.az) * dz) / l2))
-        if (Math.hypot(s.x - (sf.ax + dx * t), s.z - (sf.az + dz * t)) < 1) return true
-      } else if (sf.kind === 'disc' && Math.hypot(s.x - sf.x, s.z - sf.z) < sf.r) return true
-    }
-  }
-  return false
-}
-
 export function World() {
-  ensureRegistered()
-  const started = useStore((s) => s.started)
-  void started
+  registerWorld()
+  const open = useStore(s => SECTION_ORDER.every(id => s.visited.includes(id)))
+  const hub = useStore(s => s.mode === 'hub')
+  const secret = ISLANDS.secret
   return (
-    <>
+    <group visible={hub}>
+      <Terrain />
+      <PlazaLetters />
       {ALL_ISLANDS.map((isl) => <Island key={isl.id} isl={isl} />)}
-      {BRIDGES.map((b) => <BridgeMesh key={b.id} def={b} />)}
+      {!open && <group position={[secret.x, secret.y, secret.z]}>
+        <mesh position={[0, 2, 0]} material={glow('#afadff', 1.05, .27)}>
+          <cylinderGeometry args={[secret.r, secret.r, 4, 64, 1, true]} />
+        </mesh>
+        <Label p={[0, 7, -secret.r]} text="Observatory" sub="Light every district" c="#cbbaff" />
+      </group>}
       {RAMPS.map((r) => <RampMesh key={r.id} r={r} />)}
-      <RingPlatform />
       <Rings />
-      {PADS.map((p) => <PadMesh key={p.id} pad={p} />)}
+      {PADS.filter(p => open || p.id !== 'secret').map((p) => <PadMesh key={p.id} pad={p} />)}
       {PADS.filter((p) => p.kind === 'section' && p.id !== 'secret').map((p) => <IslandBeam key={p.id} pad={p} />)}
       <BigBeam />
       <Sparks />
       <PadSystem />
       <Celebration />
-    </>
+    </group>
   )
 }

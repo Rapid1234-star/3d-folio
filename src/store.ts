@@ -20,15 +20,15 @@ export interface Achievement {
 
 export const ACHIEVEMENTS: Achievement[] = [
   { id: 'first', title: 'First Delivery', desc: 'Deliver your first spark.' },
-  { id: 'tour', title: 'Grand Tour', desc: 'Deliver sparks to all five islands.' },
+  { id: 'tour', title: 'Grand Tour', desc: `Light all ${SECTION_ORDER.length} districts to unlock the Sky Lift.` },
   { id: 'collector', title: 'Spark Collector', desc: 'Collect 25 loose sparks.' },
-  { id: 'drift', title: 'Sideways', desc: 'Drift for 20 seconds in total.' },
+  { id: 'drift', title: 'Sideways', desc: 'Take sharp turns at speed to skid for 20 seconds in total.' },
   { id: 'air', title: 'Big Air', desc: 'Stay airborne for 1.5 seconds in one jump.' },
   { id: 'rings', title: 'Ring Master', desc: 'Fly through all five rings in one jump.' },
   { id: 'speed', title: 'Full Throttle', desc: 'Reach 150 km/h.' },
   { id: 'night', title: 'Night Owl', desc: 'Deliver a spark after dark.' },
   { id: 'lap', title: 'Lap Legend', desc: 'Finish a time trial.' },
-  { id: 'secret', title: 'Star Gazer', desc: 'Reach the secret island.' },
+  { id: 'secret', title: 'Star Gazer', desc: 'Find the observatory after lighting every district.' },
 ]
 
 export interface RaceState {
@@ -105,7 +105,15 @@ const defaults: Persisted = {
 function load(): Persisted {
   try {
     const raw = localStorage.getItem(KEY)
-    if (raw) return { ...defaults, ...JSON.parse(raw) }
+    if (raw) {
+      const saved: Persisted = { ...defaults, ...JSON.parse(raw) }
+      // Five-stop saves retain deliveries, but the new route has two more stops.
+      if (!SECTION_ORDER.every((id) => saved.visited.includes(id))) {
+        saved.visited = saved.visited.filter((id) => id !== 'secret')
+        saved.achievements = saved.achievements.filter((id) => id !== 'tour' && id !== 'secret')
+      }
+      return saved
+    }
   } catch {
     /* ignore */
   }
@@ -152,10 +160,10 @@ export const useStore = create<State>((set, get) => {
       save()
       return true
     },
-    openOverlay: (id) => set({ overlay: id }),
-    setGarage: (v) => set({ garage: v }),
-    setAchievementsOpen: (v) => set({ achievementsOpen: v }),
-    setFastNav: (v) => set({ fastNav: v }),
+    openOverlay: (id) => set(id ? { overlay: id, garage: false, achievementsOpen: false, fastNav: false } : { overlay: null }),
+    setGarage: (v) => set(v ? { garage: true, overlay: null, fastNav: false, achievementsOpen: false } : { garage: false }),
+    setAchievementsOpen: (v) => set(v ? { achievementsOpen: true, garage: false, overlay: null, fastNav: false } : { achievementsOpen: false }),
+    setFastNav: (v) => set(v ? { fastNav: true, overlay: null, garage: false, achievementsOpen: false } : { fastNav: false }),
     setCustom: (c) => { set({ custom: { ...get().custom, ...c } }); save() },
     setQuality: (q) => { set({ quality: q }); save() },
     toggleMute: () => { set({ muted: !get().muted }); save() },
@@ -193,6 +201,7 @@ export const useStore = create<State>((set, get) => {
       const t = get().driftTime + sec
       set({ driftTime: t })
       if (t >= 20) get().unlock('drift')
+      else if (Math.floor(t) !== Math.floor(t - sec)) save()
     },
     setBestAir: (sec) => { if (sec > get().bestAir) { set({ bestAir: sec }); save() } },
     setCelebrate: (v) => set({ celebrate: v }),
@@ -206,7 +215,7 @@ export const useStore = create<State>((set, get) => {
 /** Mutable per-frame data. Never triggers React renders; UI polls it. */
 export const live = {
   speed: 0,
-  meter: 0,
+  meter: 1, // Reusable turbo readiness, 0 (cooling) to 1 (ready).
   boosting: false,
   drifting: false,
   raceMs: 0,
@@ -214,7 +223,7 @@ export const live = {
   countdown: 0,
   grounded: true,
   airTime: 0,
-  hour: 18,
+  hour: 16,
   weather: 0,
   nearIsland: '' as string,
   car: { x: 0, z: 20, h: Math.PI },

@@ -1,17 +1,19 @@
 import * as THREE from 'three'
 
-// 3-step gradient for a soft toon look
-const gradient = (() => {
-  const data = new Uint8Array([135, 135, 135, 255, 200, 200, 200, 255, 255, 255, 255, 255])
-  const t = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat)
-  t.minFilter = THREE.NearestFilter
-  t.magFilter = THREE.NearestFilter
-  t.needsUpdate = true
-  return t
-})()
+// Matte paint with a faint, light-dependent edge on grazing facets.
+function paint(options: THREE.MeshStandardMaterialParameters) {
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.8, ...options })
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+      outgoingLight += edge * edge * edge * reflectedLight.indirectDiffuse * 0.32;
+      #include <opaque_fragment>
+    `)
+  }
+  return material
+}
 
-export const gradientMap = gradient
-export const toonVertex = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient, side: THREE.DoubleSide })
+export const toonVertex = paint({ vertexColors: true, side: THREE.DoubleSide })
 
 /** Faceted (flat-shaded) copy of a geometry for the low-poly look. */
 export function flat<T extends THREE.BufferGeometry>(g: T): THREE.BufferGeometry {
@@ -32,12 +34,12 @@ export function wedge(w: number, len: number, h: number) {
   return g
 }
 
-const toonCache = new Map<string, THREE.MeshToonMaterial>()
-export function toon(color: string, _opts: { flat?: boolean } = {}): THREE.MeshToonMaterial {
-  const key = color
+const toonCache = new Map<string, THREE.MeshStandardMaterial>()
+export function toon(color: string, { flat = false }: { flat?: boolean } = {}) {
+  const key = `${color}|${flat}`
   let m = toonCache.get(key)
   if (!m) {
-    m = new THREE.MeshToonMaterial({ color, gradientMap: gradient })
+    m = paint({ color, flatShading: flat })
     toonCache.set(key, m)
   }
   return m

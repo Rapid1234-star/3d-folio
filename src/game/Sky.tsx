@@ -1,22 +1,26 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { live, useStore } from '../store'
 import { G } from './materials'
 
-const DAY_SECONDS = 420
+import { car } from './carPhysics'
+
+const DAY_SECONDS = 720
+const PRESETS = [7, 12, 16, 18.75, 22]
+const gray = new THREE.Color('#9aa4b8')
 
 interface Key { h: number; top: string; bottom: string; light: string; li: number; hs: string; hg: string; hi: number; fog: string }
 const KEYS: Key[] = [
-  { h: 0, top: '#0b0920', bottom: '#33265a', light: '#8fa6ff', li: 0.45, hs: '#5a5aa0', hg: '#2a2040', hi: 0.75, fog: '#2a2250' },
-  { h: 5.5, top: '#2c2460', bottom: '#8a5a8a', light: '#b4a8ff', li: 0.5, hs: '#7a6aa8', hg: '#3a2a50', hi: 0.7, fog: '#7a5a88' },
+  { h: 0, top: '#151938', bottom: '#544774', light: '#bbd5ff', li: 0.75, hs: '#a1b6f6', hg: '#986d96', hi: 1.05, fog: '#524777' },
+  { h: 5.5, top: '#38346c', bottom: '#b27991', light: '#dfc8ff', li: 0.7, hs: '#b7b6f0', hg: '#946e94', hi: 1, fog: '#a57893' },
   { h: 7, top: '#6f8fe0', bottom: '#ffb59a', light: '#ffd0a0', li: 1.0, hs: '#ffe0c8', hg: '#9a8a7a', hi: 0.85, fog: '#ffcdb0' },
   { h: 12, top: '#3fa9f5', bottom: '#d4f0ff', light: '#fff6e0', li: 1.5, hs: '#d8efff', hg: '#9bbf8a', hi: 1.0, fog: '#cdeaff' },
-  { h: 17, top: '#5aa0e8', bottom: '#ffe2b8', light: '#ffe0a8', li: 1.4, hs: '#ffe9cf', hg: '#a8a078', hi: 0.95, fog: '#ffe0bc' },
+  { h: 16, top: '#519fe6', bottom: '#ffdab9', light: '#ffdaa3', li: 1.55, hs: '#deebff', hg: '#c59989', hi: 1.12, fog: '#ffe1ca' },
   { h: 18.7, top: '#7a62d0', bottom: '#ffa66e', light: '#ffa76b', li: 1.1, hs: '#ffd0b0', hg: '#8a6a7a', hi: 0.85, fog: '#ffbf9c' },
-  { h: 20.3, top: '#33266e', bottom: '#ff6f61', light: '#ff8a70', li: 0.7, hs: '#c0709a', hg: '#4a3560', hi: 0.7, fog: '#a0507a' },
-  { h: 22, top: '#120e30', bottom: '#4a2f6e', light: '#8fa6ff', li: 0.5, hs: '#5a5aa0', hg: '#2a2040', hi: 0.72, fog: '#2f2558' },
-  { h: 24, top: '#0b0920', bottom: '#33265a', light: '#8fa6ff', li: 0.45, hs: '#5a5aa0', hg: '#2a2040', hi: 0.75, fog: '#2a2250' },
+  { h: 20.3, top: '#413572', bottom: '#ed827b', light: '#ffc4ac', li: 0.7, hs: '#d8b3e2', hg: '#996588', hi: 1, fog: '#c67892' },
+  { h: 22, top: '#1d2046', bottom: '#685282', light: '#baccff', li: 0.75, hs: '#a3b4ef', hg: '#996d92', hi: 1.05, fog: '#625382' },
+  { h: 24, top: '#151938', bottom: '#544774', light: '#bbd5ff', li: 0.75, hs: '#a1b6f6', hg: '#986d96', hi: 1.05, fog: '#524777' },
 ]
 
 const cA = new THREE.Color()
@@ -56,12 +60,20 @@ void main(){
 const domeFrag = /* glsl */ `
 varying vec3 vDir;
 uniform vec3 uTop; uniform vec3 uBottom; uniform vec3 uSun; uniform vec3 uSunCol;
+uniform float uNight;
 void main(){
   float h = clamp(vDir.y * 1.25 + 0.08, 0.0, 1.0);
   vec3 col = mix(uBottom, uTop, pow(h, 0.75));
   if (vDir.y < 0.0) col = mix(uBottom, uBottom * 0.8, clamp(-vDir.y * 3.0, 0.0, 1.0));
-  float s = max(dot(normalize(vDir), normalize(uSun)), 0.0);
-  col += uSunCol * (pow(s, 900.0) * 4.0 + pow(s, 14.0) * 0.28);
+  vec3 dir = normalize(vDir);
+  float s = clamp(dot(dir, uSun), 0.0, 1.0);
+  float disc = smoothstep(0.9988, 0.9991, s);
+  float halo = pow(s, 90.0) * 0.55 + pow(s, 12.0) * 0.2;
+  vec2 delta = vec2(dot(dir, normalize(cross(uSun, vec3(0.,1.,0.)))), dir.y-uSun.y);
+  float angle = atan(delta.y, delta.x + 0.00001);
+  float rays = pow(max(0., sin(angle*13.) * cos(angle*7.)), 2.) * pow(s, 16.);
+  col += uSunCol * (disc * 3.5 + halo * (1.0 - 0.7*uNight)
+    + rays * (1.0-uNight) * (1.0-smoothstep(0.2,0.6,uSun.y)) * 0.14);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -76,8 +88,8 @@ function Clouds({ count }: { count: number }) {
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
     for (let c = 0; c < count; c++) {
       const cx = (rnd() - 0.5) * 1200
-      const high = rnd() > 0.82
-      const cy = high ? 50 + rnd() * 40 : -42 + rnd() * 24
+      const high = rnd() > 0.65
+      const cy = high ? 225 + rnd() * 60 : 78 + rnd() * 32
       const cz = (rnd() - 0.5) * 1200
       const big = 14 + rnd() * 18
       for (let p = 0; p < 4; p++) {
@@ -109,7 +121,7 @@ function Clouds({ count }: { count: number }) {
     }
     m.instanceMatrix.needsUpdate = true
     sample(live.hour, smp)
-    mat.color.copy(smp.fog).lerp(cA.set('#ffffff'), 0.55).multiplyScalar(0.6 + smp.li * 0.25)
+    mat.color.copy(smp.fog).lerp(smp.hs, 0.42).multiplyScalar(smp.li * 0.78)
   })
 
   return <instancedMesh ref={ref} args={[G.ico1, mat, data.length]} frustumCulled={false} />
@@ -153,12 +165,15 @@ function Rain() {
   )
 }
 
-export function SkyRig({ cloudCount }: { cloudCount: number }) {
+export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowSize: number }) {
   const { scene, camera } = useThree()
   const dome = useRef<THREE.Mesh>(null)
   const stars = useRef<THREE.Points>(null)
   const sea = useRef<THREE.Mesh>(null)
   const sun = useRef<THREE.DirectionalLight>(null)
+  const fill = useRef<THREE.DirectionalLight>(null)
+  const transition = useRef({ start: 0, span: 0, progress: 1 })
+  const extent = shadowSize > 1024 ? 66 : 48
   const hemi = useRef<THREE.HemisphereLight>(null)
   const smp = useMemo(makeSample, [])
   const weather = useRef({ target: 0, next: 50 })
@@ -170,6 +185,7 @@ export function SkyRig({ cloudCount }: { cloudCount: number }) {
       uBottom: { value: new THREE.Color() },
       uSun: { value: new THREE.Vector3(0, 1, 0) },
       uSunCol: { value: new THREE.Color() },
+      uNight: { value: 0 },
     }),
     [],
   )
@@ -190,21 +206,36 @@ export function SkyRig({ cloudCount }: { cloudCount: number }) {
     return g
   }, [])
 
-  useEffect(() => {
-    scene.fog = new THREE.Fog('#ffd0b0', 140, 950)
-    live.hour = 17.6
+  useLayoutEffect(() => {
+    const previousFog = scene.fog
+    scene.fog = new THREE.Fog('#ffd0b0', 75, 540)
+    live.hour = 16
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'KeyT') live.hour = (live.hour + 3) % 24
+      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLElement && e.target.isContentEditable)) return
+      if (e.code === 'KeyT') {
+        const t = transition.current
+        const from = t.progress < 1 ? (t.start + t.span) % 24 : live.hour
+        const next = PRESETS.find(h => h > from + 0.01) ?? PRESETS[0]
+        transition.current = { start: live.hour, span: (next - live.hour + 24) % 24, progress: 0 }
+      }
       if (e.code === 'KeyY') weather.current.target = weather.current.target > 0.5 ? 0 : 1
     }
     addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
+    return () => {
+      scene.fog = previousFog
+      removeEventListener('keydown', onKey)
+    }
   }, [scene])
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
     const started = useStore.getState().started
-    live.hour = (live.hour + (dt * 24) / DAY_SECONDS * (started ? 1 : 0.2)) % 24
+    const t = transition.current
+    if (t.progress < 1) {
+      t.progress = Math.min(1, t.progress + dt / 2.4)
+      live.hour = (t.start + t.span * THREE.MathUtils.smoothstep(t.progress, 0, 1)) % 24
+    } else if (started) live.hour = (live.hour + dt * 24 / DAY_SECONDS) % 24
     const w = weather.current
     w.next -= dt
     if (w.next <= 0) {
@@ -215,48 +246,50 @@ export function SkyRig({ cloudCount }: { cloudCount: number }) {
 
     sample(live.hour, smp)
     const wet = live.weather
-    const gray = new THREE.Color('#9aa4b8')
     smp.top.lerp(gray, wet * 0.45)
     smp.bottom.lerp(gray, wet * 0.5)
     smp.fog.lerp(gray, wet * 0.5)
 
-    // sun/moon direction
-    const ang = ((live.hour - 6) / 24) * Math.PI * 2
-    sunDir.set(Math.cos(ang) * 0.6, Math.sin(ang), -Math.cos(ang) * 0.5 + 0.35).normalize()
-    const night = live.hour < 5.3 || live.hour > 20.8
-    const lightDir = night ? sunDir.clone().negate().setY(Math.abs(sunDir.y)) : sunDir
+    // Keep the key above the horizon as dusk hands over to moonlight.
+    const h = live.hour
+    const night = 1 - THREE.MathUtils.smoothstep(h, 5, 7) + THREE.MathUtils.smoothstep(h, 19, 21)
+    const ang = (h - 6) * Math.PI / 12
+    const elevation = 0.28 + 0.91 * Math.max(0, Math.sin(ang)) + 0.43 * night
+    sunDir.set(Math.cos(ang), elevation, 0.62).normalize()
 
     uniforms.uTop.value.copy(smp.top)
     uniforms.uBottom.value.copy(smp.bottom)
     uniforms.uSun.value.copy(sunDir)
-    uniforms.uSunCol.value.copy(smp.light).multiplyScalar(night ? 0 : 1)
+    uniforms.uSunCol.value.copy(smp.light).multiplyScalar((1 - wet * 0.92) * (1 - 0.45 * night))
+    uniforms.uNight.value = night
 
     const fog = scene.fog as THREE.Fog
     fog.color.copy(smp.fog)
-    fog.near = 140 - wet * 90
-    fog.far = 950 - wet * 520
+    fog.near = 75 - wet * 45
+    fog.far = 540 - wet * 250
     if (scene.background === null || !(scene.background as THREE.Color).isColor) scene.background = new THREE.Color()
     ;(scene.background as THREE.Color).copy(smp.bottom)
 
     if (sun.current) {
       sun.current.color.copy(smp.light)
-      sun.current.intensity = smp.li * (1 - wet * 0.45)
-      sun.current.position.set(camera.position.x + lightDir.x * 200, lightDir.y * 200 + 20, camera.position.z + lightDir.z * 200)
-      sun.current.target.position.set(camera.position.x, 0, camera.position.z)
+      sun.current.intensity = smp.li * 1.85 * (1 - wet * 0.45)
+      const center = sun.current.target.position.set(car.x, car.y, car.z)
+      sun.current.position.copy(center).addScaledVector(sunDir, 110)
       sun.current.target.updateMatrixWorld()
     }
+    if (fill.current) fill.current.intensity = 0.48 + night * 0.45
     if (hemi.current) {
       hemi.current.color.copy(smp.hs)
       hemi.current.groundColor.copy(smp.hg)
-      hemi.current.intensity = smp.hi * 1.6
+      hemi.current.intensity = smp.hi * 1.65
     }
     if (dome.current) {
       dome.current.position.copy(camera.position)
     }
     if (stars.current) {
       stars.current.position.copy(camera.position)
-      const nightF = night ? 1 : live.hour < 7 ? 1 - (live.hour - 5.3) / 1.7 : live.hour > 19.5 ? (live.hour - 19.5) / 1.3 : 0
-      ;(stars.current.material as THREE.PointsMaterial).opacity = Math.max(0, Math.min(1, nightF)) * (1 - wet)
+      stars.current.visible = night > 0.01
+      ;(stars.current.material as THREE.PointsMaterial).opacity = night * (1 - wet)
     }
     if (sea.current) {
       sea.current.position.set(camera.position.x, -62, camera.position.z)
@@ -267,7 +300,12 @@ export function SkyRig({ cloudCount }: { cloudCount: number }) {
   return (
     <>
       <hemisphereLight ref={hemi} />
-      <directionalLight ref={sun} />
+      <directionalLight ref={fill} color="#bbdbff" position={[4, 2, -6]} />
+      <directionalLight key={shadowSize} ref={sun} castShadow={shadowSize > 0}
+        shadow-mapSize-width={shadowSize || 512} shadow-mapSize-height={shadowSize || 512}
+        shadow-bias={-0.00018} shadow-normalBias={0.055} shadow-radius={2}>
+        <orthographicCamera attach="shadow-camera" args={[-extent, extent, extent, -extent, 1, 220]} />
+      </directionalLight>
       <mesh ref={dome} renderOrder={-10} frustumCulled={false}>
         <sphereGeometry args={[1800, 24, 16]} />
         <shaderMaterial vertexShader={domeVert} fragmentShader={domeFrag} uniforms={uniforms} side={THREE.BackSide} depthWrite={false} fog={false} />

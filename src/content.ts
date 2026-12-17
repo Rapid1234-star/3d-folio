@@ -1,4 +1,4 @@
-import type { SectionId } from './game/config'
+import { ISLANDS, type SectionId } from './game/config'
 
 /** All portfolio copy lives here. Edit freely. */
 
@@ -30,12 +30,12 @@ export interface Section {
 export const SECTIONS: Record<SectionId, Section> = {
   projects: {
     id: 'projects',
-    title: 'Workshop Reef',
+    title: ISLANDS.projects.name,
     kicker: 'Projects',
-    lede: 'Five builds from the bench. Pick a pod, read the story, open the code.',
+    lede: 'Five projects, from an internship portal to a game you steer by hand. Open a title to see the code.',
     keeper: {
       name: 'Tamsin',
-      lines: ['Welcome to the Reef! Every pod is something Aayan shipped.', 'Careful with the ramps. I rebuilt that fence twice.'],
+      lines: ['Welcome to the workshop! Try Hand Snake if you like games.', 'Careful with the ramps. I rebuilt that fence twice.'],
     },
     blocks: [
       { title: '01 · Internship Management System', sub: 'Node.js · HTML · CSS · JavaScript', href: 'https://github.com/Rapid1234-star/Internship-management-site', items: ['A full-stack portal with role-based access and secure sign-in, with queries tuned for applications and placements.'] },
@@ -48,7 +48,7 @@ export const SECTIONS: Record<SectionId, Section> = {
   },
   about: {
     id: 'about',
-    title: 'Lantern Hill',
+    title: ISLANDS.about.name,
     kicker: 'About',
     lede: 'QA automation engineer and full-stack developer, studying cybersecurity in Dubai.',
     keeper: {
@@ -56,8 +56,34 @@ export const SECTIONS: Record<SectionId, Section> = {
       lines: ['This lantern has been lit since the grid went dark.', 'Aayan tests things until they break, then builds them back stronger.'],
     },
     blocks: [
-      { title: 'Aayan Irshad Desai', sub: 'Sharjah, UAE', items: ['Cybersecurity-focused computer science student and QA automation engineer.', 'I build large Playwright suites, production web apps and AI-driven automation pipelines, sitting between secure development and shipping.'] },
-      { title: 'Education', sub: 'University of Wollongong in Dubai · 2025 – 2028', items: ['Bachelor of Computer Science, Cybersecurity.', 'Google Cybersecurity, Meta Front-End Developer and Microsoft Python Development professional certificates.'] },
+      { title: 'Aayan Irshad Desai', sub: 'Sharjah, UAE', items: ['I build web apps and the Playwright tests that check how they behave. I also use n8n and AI to automate publishing workflows.'] },
+    ],
+    links: [['LinkedIn', LINKS.linkedin], ['GitHub', LINKS.github]],
+  },
+  education: {
+    id: 'education',
+    title: ISLANDS.education.name,
+    kicker: 'Education',
+    lede: 'Computer science in Dubai, with a focus on cybersecurity.',
+    keeper: {
+      name: 'Iris',
+      lines: ['Welcome to campus. The course list is on the delivery pad.', 'Aayan studies cybersecurity here in Dubai.'],
+    },
+    blocks: [
+      { title: 'University of Wollongong in Dubai', sub: '2025 – 2028', items: ['Bachelor of Computer Science, Cybersecurity.'] },
+      { title: 'Professional certificates', items: ['Google Cybersecurity', 'Meta Front-End Developer', 'Microsoft Python Development'] },
+    ],
+  },
+  experience: {
+    id: 'experience',
+    title: ISLANDS.experience.name,
+    kicker: 'Experience',
+    lede: 'QA automation at Patchifi and freelance web development for Appify Brands.',
+    keeper: {
+      name: 'Kit',
+      lines: ['Eight modules and over 840 tests. That’s quite a checklist!', 'Pull in for Aayan’s work history.'],
+    },
+    blocks: [
       { title: 'Patchifi · QA & Automation Intern', sub: 'Apr – Sept 2026 · Remote', items: ['840+ Playwright tests across 8 modules, with 800+ running on one reused OTP session.', 'Validated 22 endpoint remediation scripts on Azure Bastion and built an n8n + AI publishing pipeline.'] },
       { title: 'Appify Brands · Web Developer', sub: 'Sept 2026 · Freelance', items: ['Designed and shipped two responsive landing pages with React, Next.js, Three.js, Framer Motion and GSAP.'] },
     ],
@@ -65,12 +91,12 @@ export const SECTIONS: Record<SectionId, Section> = {
   },
   skills: {
     id: 'skills',
-    title: 'Forge Terrace',
+    title: ISLANDS.skills.name,
     kicker: 'Skills',
-    lede: 'Four pylons, one toolbox. Languages, frameworks, QA and systems.',
+    lede: 'The tools I use to build, test and automate software.',
     keeper: {
       name: 'Rook',
-      lines: ['Four pylons, four crafts. Drive through the glow to feel the heat.', 'That ramp out back? Hit it fast and you can reach the ring platform.'],
+      lines: ['The forge is warm. Come see what’s in the toolbox.', 'Turbo cools down on its own. Save a burst for the ramps!'],
     },
     blocks: [
       { title: 'Languages', tags: ['Python', 'JavaScript', 'TypeScript', 'C++', 'SQL'] },
@@ -81,7 +107,7 @@ export const SECTIONS: Record<SectionId, Section> = {
   },
   contact: {
     id: 'contact',
-    title: 'Signal Dock',
+    title: ISLANDS.contact.name,
     kicker: 'Contact',
     lede: 'The mast is up and the line is open. Send a message.',
     keeper: {
@@ -97,9 +123,9 @@ export const SECTIONS: Record<SectionId, Section> = {
   },
   resume: {
     id: 'resume',
-    title: 'Paper Mill',
+    title: ISLANDS.resume.name,
     kicker: 'Resume',
-    lede: 'One page, freshly pressed. Take a copy.',
+    lede: 'Download my resume as a PDF.',
     keeper: {
       name: 'Marlow',
       lines: ['Fresh off the press! The newest copy is on the desk.', 'Take it, print it, pin it.'],
@@ -111,29 +137,28 @@ export const SECTIONS: Record<SectionId, Section> = {
   },
   secret: {
     id: 'secret',
-    title: 'Starlit Observatory',
-    kicker: 'Secret island',
-    lede: 'You lit the whole grid. Here is the behind-the-scenes.',
+    title: ISLANDS.secret.name,
+    kicker: 'Hidden lookout',
+    lede: 'All seven districts are lit. Take a look behind the scenes.',
     keeper: {
       name: 'Nova',
-      lines: ['You found the last island! Few couriers make it here.', 'Look up. The beacon is yours now.'],
+      lines: ['You found the observatory! Few couriers make it here.', 'Look up. The beacon is yours now.'],
     },
     blocks: [
-      { title: 'About this site', items: ['Built from scratch with React, Three.js and react-three-fiber.', 'Every model is generated in code. Every sound is synthesised live in your browser.'] },
-      { title: 'Courier credits', items: ['World, lore, buggy, circuit and audio: original to this project.'] },
+      { title: 'About this site', items: ['React Three Fiber connects the portfolio to a Three.js world. Your browser synthesises the sounds as you drive.'] },
+      { title: 'Next stop: Skyline Circuit', items: ['Drive onto the Sky Lift for a time trial above Lantern Valley.'] },
     ],
-    links: [['See the source on GitHub', LINKS.github]],
+    links: [['Explore my GitHub', LINKS.github]],
   },
 }
 
 export const LORE_INTRO = [
-  'The sky-grid went dark, and the islands drifted apart.',
-  'You are the last Sky Courier. Carry a spark to each island and light the grid again.',
-  'Deliver all five sparks and the Dawn Beacon will wake.',
+  'Explore my portfolio by car. Drive onto each delivery pad to light a district and open its story.',
+  'Light all seven districts in Lantern Valley to unlock the Sky Lift and race above the clouds.',
 ]
 
 export const HUB_LINES = [
-  'I am Juno, keeper of the Dawn Plaza. Follow the signs to the five islands.',
-  'Drop a spark on each delivery ring. When all five glow, the beacon wakes.',
-  'The Time Trial gate is behind me. The Garage is on the left.',
+  'I’m Juno. Welcome to Lantern Valley! Follow the roads to seven districts.',
+  'Drive onto a delivery pad to leave a spark and open a portfolio section.',
+  'Light all seven to wake the Dawn Beacon and open the Sky Lift.',
 ]

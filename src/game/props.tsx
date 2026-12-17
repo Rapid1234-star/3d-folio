@@ -1,9 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { ISLANDS, type IslandDef } from './config'
 import { G, glow, toon } from './materials'
 import { addCollider, removeCollider } from './surfaces'
+import { bake, ModelMesh } from './district/Model'
+import { lamp, lodge } from './district/Kit'
 
 export const IslandCtx = createContext<IslandDef>(ISLANDS.hub)
 export type V3 = [number, number, number]
@@ -22,7 +24,19 @@ export function Collide({ x, z, r }: { x: number; z: number; r: number }) {
   return null
 }
 
-export function Mesh({ g, m, p = [0, 0, 0], s = [1, 1, 1], r = [0, 0, 0] }: { g: THREE.BufferGeometry; m: THREE.Material; p?: V3; s?: V3 | number; r?: V3 }) {
+export function Mesh({
+  g,
+  m,
+  p = [0, 0, 0],
+  s = [1, 1, 1],
+  r = [0, 0, 0],
+}: {
+  g: THREE.BufferGeometry
+  m: THREE.Material
+  p?: V3
+  s?: V3 | number
+  r?: V3
+}) {
   return <mesh geometry={g} material={m} position={p} scale={s as V3} rotation={r} />
 }
 
@@ -34,36 +48,51 @@ export function Light({ p, s = 1, c = '#ffd98a', boost = 2.2 }: { p: V3; s?: num
   return <mesh geometry={G.ico} material={glow(c, boost)} position={p} scale={s} />
 }
 
-/** Small building with a pyramid or flat roof and glowing windows. */
-export function House({ x, z, w, d, h, rot = 0, wall, roof, rh = 3, flatRoof = false, door = '#5a3d73', collide = true }: {
-  x: number; z: number; w: number; d: number; h: number; rot?: number; wall: string; roof: string; rh?: number; flatRoof?: boolean; door?: string; collide?: boolean
+/** Single-building API for callers outside the district batches. */
+export function House({
+  x,
+  z,
+  w,
+  d,
+  h,
+  rot = 0,
+  wall,
+  roof,
+  rh = 3,
+  flatRoof = false,
+  door = '#5a3d73',
+  collide = true,
+}: {
+  x: number
+  z: number
+  w: number
+  d: number
+  h: number
+  rot?: number
+  wall: string
+  roof: string
+  rh?: number
+  flatRoof?: boolean
+  door?: string
+  collide?: boolean
 }) {
+  const house = useMemo(
+    () => bake((m) => lodge(m, w, d, Math.max(h, 5), wall, roof, false, flatRoof ? 0 : rh, door)),
+    [w, d, h, wall, roof, flatRoof, rh, door],
+  )
   return (
     <group position={[x, 0, z]} rotation={[0, rot, 0]}>
-      <Block p={[0, h / 2, 0]} s={[w, h, d]} c={wall} />
-      {flatRoof ? (
-        <Block p={[0, h + 0.3, 0]} s={[w + 0.8, 0.6, d + 0.8]} c={roof} />
-      ) : (
-        <mesh geometry={G.cone6} material={toon(roof)} position={[0, h + rh / 2, 0]} scale={[Math.max(w, d) * 0.78, rh, Math.max(w, d) * 0.78]} rotation={[0, Math.PI / 6, 0]} />
-      )}
-      <Block p={[0, 1.2, d / 2 + 0.05]} s={[1.5, 2.4, 0.15]} c={door} />
-      {[-1, 1].map((sx) => (
-        <mesh key={sx} geometry={G.box} material={glow('#ffd98a', 1.5)} position={[sx * (w / 2 - 1.4), h * 0.62, d / 2 + 0.05]} scale={[1, 1, 0.12]} />
-      ))}
-      {collide && <ColliderLocal x={x} z={z} r={Math.max(w, d) * 0.62} />}
+      <ModelMesh model={house} />
+      {collide && <Collide x={x} z={z} r={Math.max(w, d) * 0.62} />}
     </group>
   )
 }
 
-function ColliderLocal({ x, z, r }: { x: number; z: number; r: number }) {
-  return <Collide x={x} z={z} r={r} />
-}
-
 export function Lamp({ x, z, h = 4.2, c = '#ffd98a' }: { x: number; z: number; h?: number; c?: string }) {
+  const model = useMemo(() => bake((m) => lamp(m, h, c)), [h, c])
   return (
     <group position={[x, 0, z]}>
-      <mesh geometry={G.cyl6} material={toon('#5a3d73')} position={[0, h / 2, 0]} scale={[0.13, h, 0.13]} />
-      <mesh geometry={G.ico} material={glow(c, 2.4)} position={[0, h + 0.2, 0]} scale={0.38} />
+      <ModelMesh model={model} />
       <Collide x={x} z={z} r={0.4} />
     </group>
   )
@@ -85,15 +114,23 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, max: number) {
   let cur = ''
   for (const w of words) {
     const t = cur ? `${cur} ${w}` : w
-    if (ctx.measureText(t).width > max && cur) { lines.push(cur); cur = w } else cur = t
+    if (ctx.measureText(t).width > max && cur) {
+      lines.push(cur)
+      cur = w
+    } else cur = t
   }
   if (cur) lines.push(cur)
   return lines
 }
 
 /** Canvas-drawn world-space text sprite. Cheaper and sturdier than DOM overlays. */
-export function useCardTexture(draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, w: number, h: number, deps: unknown[]) {
-  return useMemo(() => {
+export function useCardTexture(
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  w: number,
+  h: number,
+  deps: unknown[],
+) {
+  const texture = useMemo(() => {
     const cv = document.createElement('canvas')
     cv.width = w
     cv.height = h
@@ -106,36 +143,61 @@ export function useCardTexture(draw: (ctx: CanvasRenderingContext2D, w: number, 
       tex.needsUpdate = true
     }
     paint()
-    void document.fonts?.load('800 40px "Baloo 2"').then(paint).catch(() => undefined)
-    void document.fonts?.load('500 28px "DM Sans"').then(paint).catch(() => undefined)
+    void document.fonts
+      ?.load('800 40px "Baloo 2"')
+      .then(paint)
+      .catch(() => undefined)
+    void document.fonts
+      ?.load('500 28px "DM Sans"')
+      .then(paint)
+      .catch(() => undefined)
     return tex
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
+  useEffect(() => () => texture.dispose(), [texture])
+  return texture
 }
 
-export function Label({ p, text, sub, c = '#fff1de', width = 7 }: { p: V3; text: string; sub?: string; c?: string; width?: number }) {
+export function Label({
+  p,
+  text,
+  sub,
+  c = '#fff1de',
+  width = 7,
+}: {
+  p: V3
+  text: string
+  sub?: string
+  c?: string
+  width?: number
+}) {
   const W = 512
   const H = sub ? 150 : 100
-  const tex = useCardTexture((ctx, w, h) => {
-    ctx.fillStyle = 'rgba(43,33,64,0.86)'
-    roundRect(ctx, 6, 6, w - 12, h - 12, 28)
-    ctx.fill()
-    ctx.lineWidth = 6
-    ctx.strokeStyle = c
-    ctx.stroke()
-    ctx.fillStyle = '#fff1de'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.font = '800 54px "Baloo 2", system-ui, sans-serif'
-    ctx.fillText(text, w / 2, sub ? 52 : h / 2 + 2, w - 40)
-    if (sub) {
-      ctx.fillStyle = 'rgba(255,241,222,0.8)'
-      ctx.font = '500 32px "DM Sans", system-ui, sans-serif'
-      ctx.fillText(sub, w / 2, 110, w - 40)
-    }
-  }, W, H, [text, sub, c])
+  const tex = useCardTexture(
+    (ctx, w, h) => {
+      ctx.fillStyle = 'rgba(43,33,64,0.86)'
+      roundRect(ctx, 6, 6, w - 12, h - 12, 28)
+      ctx.fill()
+      ctx.lineWidth = 6
+      ctx.strokeStyle = c
+      ctx.stroke()
+      ctx.fillStyle = '#fff1de'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.font = '800 54px "Baloo 2", system-ui, sans-serif'
+      ctx.fillText(text, w / 2, sub ? 52 : h / 2 + 2, w - 40)
+      if (sub) {
+        ctx.fillStyle = 'rgba(255,241,222,0.8)'
+        ctx.font = '500 32px "DM Sans", system-ui, sans-serif'
+        ctx.fillText(sub, w / 2, 110, w - 40)
+      }
+    },
+    W,
+    H,
+    [text, sub, c],
+  )
   const ref = useRef<THREE.Sprite>(null)
-  useNearFade(ref, 16, 32)
+  useCardLayout(ref, width, H / W, false)
   return (
     <sprite ref={ref} position={p} scale={[width, (width * H) / W, 1]} renderOrder={5}>
       <spriteMaterial map={tex} transparent depthWrite={false} toneMapped={false} fog={false} />
@@ -143,17 +205,80 @@ export function Label({ p, text, sub, c = '#fff1de', width = 7 }: { p: V3; text:
   )
 }
 
+type Card = {
+  sprite: THREE.Sprite
+  width: number
+  ratio: number
+  speech: boolean
+  x: number
+  y: number
+  w: number
+  h: number
+  depth: number
+}
+type Layout = { cards: Card[]; occupied: Card[]; time: number }
+const layouts = new WeakMap<THREE.Scene, Layout>()
 const wp = new THREE.Vector3()
-/** Fade a sprite out when the camera gets close (and when very far). */
-function useNearFade(ref: React.RefObject<THREE.Sprite | null>, near: number, far: number) {
-  useFrame(({ camera }) => {
-    const s = ref.current
-    if (!s) return
-    s.getWorldPosition(wp)
-    const d = wp.distanceTo(camera.position)
-    const m = s.material as THREE.SpriteMaterial
-    m.opacity = Math.max(0, Math.min(1, (d - near * 0.6) / (far - near * 0.6)))
-    s.visible = m.opacity > 0.02 && d < 260
+const smooth = THREE.MathUtils.smoothstep
+/** One projection pass per scene. Prefer dialogue, then nearer waypoints.
+ * Depth testing remains enabled so buildings and terrain occlude the result. */
+function useCardLayout(ref: React.RefObject<THREE.Sprite | null>, width: number, ratio: number, speech: boolean) {
+  const scene = useThree((s) => s.scene)
+  useEffect(() => {
+    const sprite = ref.current!
+    const layout: Layout = layouts.get(scene) ?? { cards: [], occupied: [], time: -1 }
+    layouts.set(scene, layout)
+    const card = { sprite, width, ratio, speech, x: 0, y: 0, w: 0, h: 0, depth: 0 }
+    layout.cards.push(card)
+    return () => {
+      layout.cards.splice(layout.cards.indexOf(card), 1)
+      if (!layout.cards.length) layouts.delete(scene)
+    }
+  }, [scene, ref, width, ratio, speech])
+  useFrame(({ camera, clock, size }) => {
+    const layout = layouts.get(scene)
+    if (!layout || layout.time === clock.elapsedTime) return
+    layout.time = clock.elapsedTime
+    camera.updateMatrixWorld()
+    const { cards, occupied } = layout
+    occupied.length = 0
+    const focal = camera.projectionMatrix.elements[5] * size.height * 0.5
+    for (const card of cards) {
+      const { sprite: s, speech } = card
+      s.visible = false
+      let parent = s.parent
+      while (parent?.visible) parent = parent.parent
+      if (parent) continue
+      s.getWorldPosition(wp).applyMatrix4(camera.matrixWorldInverse)
+      const d = (card.depth = -wp.z)
+      const opacity = smooth(d, 3, 8) * (1 - smooth(d, speech ? 31 : 59, speech ? 42 : 91))
+      if (opacity < 0.03) continue
+      wp.applyMatrix4(camera.projectionMatrix)
+      if (Math.abs(wp.x) > 1 || Math.abs(wp.y) > 1) continue
+      const max = Math.min(speech ? 268 : 212, size.width * (speech ? 0.7 : 0.46))
+      const px = (card.w = Math.min(max, Math.max(speech ? 202 : 128, (focal * card.width) / d)))
+      const units = (px * d) / focal
+      s.scale.set(units, units * card.ratio, 1)
+      card.h = px * card.ratio
+      card.x = ((wp.x + 1) * size.width) / 2
+      card.y = ((1 - wp.y) * size.height) / 2 + (s.center.y - 0.5) * card.h
+      if (
+        card.x < px * 0.45 ||
+        card.x > size.width - px * 0.45 ||
+        card.y < card.h * 0.48 ||
+        card.y > size.height - card.h * 0.48
+      )
+        continue
+      s.material.opacity = opacity
+      s.visible = true
+    }
+    cards.sort((a, b) => Number(b.speech) - Number(a.speech) || a.depth - b.depth)
+    for (const c of cards) {
+      if (!c.sprite.visible) continue
+      if (occupied.some((o) => Math.abs(c.x - o.x) < (c.w + o.w) / 2 + 9 && Math.abs(c.y - o.y) < (c.h + o.h) / 2 + 8))
+        c.sprite.visible = false
+      else occupied.push(c)
+    }
   })
 }
 
@@ -165,33 +290,45 @@ export function Bubble({ p, name, text }: { p: V3; name: string; text: string })
     return wrap(cv, text, W - 70)
   }, [text])
   const H = 110 + lines.length * 42
-  const tex = useCardTexture((ctx, w, h) => {
-    ctx.fillStyle = '#fff1de'
-    roundRect(ctx, 6, 6, w - 12, h - 36, 30)
-    ctx.fill()
-    ctx.beginPath()
-    ctx.moveTo(60, h - 32)
-    ctx.lineTo(96, h - 4)
-    ctx.lineTo(120, h - 32)
-    ctx.fill()
-    ctx.fillStyle = '#c4483c'
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'alphabetic'
-    ctx.font = '800 38px "Baloo 2", system-ui, sans-serif'
-    ctx.fillText(name, 34, 58)
-    ctx.fillStyle = '#2b2140'
-    ctx.font = '500 32px "DM Sans", system-ui, sans-serif'
-    lines.forEach((l, i) => ctx.fillText(l, 34, 102 + i * 42))
-  }, W, H, [name, text, lines])
+  const tex = useCardTexture(
+    (ctx, w, h) => {
+      ctx.fillStyle = '#fff1de'
+      roundRect(ctx, 6, 6, w - 12, h - 36, 30)
+      ctx.fill()
+      ctx.beginPath()
+      ctx.moveTo(w / 2 - 32, h - 37)
+      ctx.lineTo(w / 2, h - 4)
+      ctx.lineTo(w / 2 + 32, h - 37)
+      ctx.fill()
+      ctx.fillStyle = '#c4483c'
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'alphabetic'
+      ctx.font = '800 38px "Baloo 2", system-ui, sans-serif'
+      ctx.fillText(name, 34, 58)
+      ctx.fillStyle = '#2b2140'
+      ctx.font = '500 32px "DM Sans", system-ui, sans-serif'
+      lines.forEach((l, i) => ctx.fillText(l, 34, 102 + i * 42, w - 68))
+    },
+    W,
+    H,
+    [name, text, lines],
+  )
   const width = 6.2
+  const ref = useRef<THREE.Sprite>(null)
+  useCardLayout(ref, width, H / W, true)
   return (
-    <sprite position={p} center={[0.2, 0]} scale={[width, (width * H) / W, 1]} renderOrder={6}>
-      <spriteMaterial map={tex} transparent depthWrite={false} depthTest={false} toneMapped={false} fog={false} />
+    <sprite ref={ref} position={p} center={[0.5, 0]} scale={[width, (width * H) / W, 1]} renderOrder={6}>
+      <spriteMaterial map={tex} transparent depthWrite={false} depthTest toneMapped={false} fog={false} />
     </sprite>
   )
 }
 
-interface TreeDef { x: number; z: number; s: number; t: number }
+interface TreeDef {
+  x: number
+  z: number
+  s: number
+  t: number
+}
 const FOLIAGE = ['#5fbf7a', '#7bd08a', '#4aa9a0', '#9bd96f', '#ffa07a']
 
 /** Instanced low-poly trees. */
@@ -265,9 +402,16 @@ export function Flowers({ items }: { items: { x: number; z: number }[] }) {
 }
 
 /** Deterministic scatter inside an annulus, avoiding listed circles. */
-export function scatter(seed: number, n: number, rMin: number, rMax: number, avoid: { x: number; z: number; r: number }[] = [], arc?: [number, number]) {
+export function scatter(
+  seed: number,
+  n: number,
+  rMin: number,
+  rMax: number,
+  avoid: { x: number; z: number; r: number }[] = [],
+  arc?: [number, number],
+) {
   let s = seed
-  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
   const out: { x: number; z: number; s: number; t: number }[] = []
   let guard = 0
   while (out.length < n && guard++ < n * 40) {
@@ -282,7 +426,19 @@ export function scatter(seed: number, n: number, rMin: number, rMax: number, avo
 }
 
 /** Spins/bobs its children. */
-export function Spin({ children, speed = 1, bob = 0, p = [0, 0, 0] as V3, axis = 'y' }: { children: React.ReactNode; speed?: number; bob?: number; p?: V3; axis?: 'y' | 'z' }) {
+export function Spin({
+  children,
+  speed = 1,
+  bob = 0,
+  p = [0, 0, 0] as V3,
+  axis = 'y',
+}: {
+  children: React.ReactNode
+  speed?: number
+  bob?: number
+  p?: V3
+  axis?: 'y' | 'z'
+}) {
   const ref = useRef<THREE.Group>(null)
   const ph = useMemo(() => Math.random() * 6, [])
   useFrame(({ clock }, dt) => {
@@ -292,5 +448,9 @@ export function Spin({ children, speed = 1, bob = 0, p = [0, 0, 0] as V3, axis =
     else g.rotation.z += dt * speed
     if (bob) g.position.y = p[1] + Math.sin(clock.elapsedTime * 1.6 + ph) * bob
   })
-  return <group ref={ref} position={p}>{children}</group>
+  return (
+    <group ref={ref} position={p}>
+      {children}
+    </group>
+  )
 }
