@@ -6,7 +6,8 @@ Only CC0 / permissive licenses are allowed. Nothing is copied from any other por
 ## Created in this project (original work)
 | Item | Type | Source | License |
 | --- | --- | --- | --- |
-| Rally car, valley, landmarks, animated townsfolk, vegetation, beacon, lift and track | Models | Procedural meshes, instanced foliage and batched geometry in `src/game/` and `src/game/district/` | Own work |
+| Rally-jeep, valley, landmarks, animated townsfolk, vegetation, beacon, lift and track | Models | Procedural meshes, instanced foliage and batched geometry in `src/game/` and `src/game/district/` | Own work |
+| Grass blades and rain streaks | Procedural | `src/game/Grass.tsx`, `src/game/Sky.tsx` | Own work |
 | AAYAN DESAI block lettering | Model | Hand-drawn polygon outlines in `src/game/PlazaLetters.tsx` | Own work |
 | HUD icons | SVG | `src/ui/Icon.tsx` | Own work |
 | Sky, clouds, beams, particles | Shaders / procedural | Written in this repo | Own work |

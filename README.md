@@ -15,14 +15,18 @@ Use Node 22.12+ and npm. From this directory run `npm ci`, then `npm run dev`. `
 ## Project guide
 
 - `src/content.ts` and `public/resume.pdf`: review personal details and links before publishing. NPC dialogue is scripted; AI chat has no provider configured.
+- `src/game/roads.ts` is the road network used by terrain height, paint, the minimap and prop placement. `npm run check:roads` fails if a prop sits on a road or a grade exceeds 14%.
 - `src/game/terrainData.ts`, `Terrain.tsx`, `worldData.ts` and `surfaces.ts`: shared ground heights, roads, pads and collisions. Internal island IDs remain for save compatibility.
 - `src/game/World.tsx`, `Islands.tsx` and `district/`: delivery interactions, landmarks, characters and lift. `carPhysics.ts` runs the arcade simulation. `raceControl.ts` manages checkpoints, timing and local ghost recording.
-- `src/store.ts`: preferences and progress in browser storage. `src/Scene.tsx`: Low reduces vegetation and effects; Medium enables dynamic shadows; High adds ambient occlusion and bloom. In development `window.__perf` reports FPS, draw calls, triangles and pixel ratio.
+- `src/store.ts`: preferences and progress in browser storage under a versioned schema. A corrupt or newer save is copied to `.bak` and replaced. `GAMEPLAY_REV` in `src/persistence/gameplay.ts` is currently 3. Bump it when handling, road shape or the boundary changes; that drops the ghost and best laps and keeps achievements and visited districts.
+- `src/Scene.tsx`: Low reduces vegetation and effects; Medium enables dynamic shadows; High adds ambient occlusion and bloom. In development `window.__perf` reports FPS, draw calls, triangles and pixel ratio. Open `?perf` on a phone for a real device sample; desktop numbers below are not phone FPS.
+- UI locks follow one order: failure, lost context, loader, rotate, ready, paused, expanded journal, race results, garage, achievements, fast travel, valley map, then the driving kiosk. M opens the valley map. Esc closes the top layer.
 
 ## Development log
 
 - `9b55311`: original sky-island prototype, driving, timed circuit, portfolio and procedural audio.
 - 2026-12-17: replaced floating portfolio islands with a connected valley, added two districts, rebuilt car and landmarks, added interactive lettering, changed controls and widened the aerial circuit. The models, lettering and layouts were authored here without importing the reference template or its derivatives. See `ASSETS.md` for sources.
+- 2026-12-19: roads follow the meadow within a 14% grade, grass bends under the car, the plaza letters fall in a chain, rain is drawn as streaks, and the car gained a spare wheel, roll bar and roof rack. Remaining art gaps are listed in `qa/art-debt.md`.
 
 ## Regression checks
 
