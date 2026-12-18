@@ -32,6 +32,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'night', title: 'Night Owl', desc: 'Deliver a spark after dark.' },
   { id: 'lap', title: 'Lap Legend', desc: 'Finish a time trial.' },
   { id: 'secret', title: 'Star Gazer', desc: 'Find the observatory after lighting every district.' },
+  { id: 'name', title: 'Sign Painter', desc: 'Topple every letter on the hub plaza.' },
 ]
 
 export interface RaceState {

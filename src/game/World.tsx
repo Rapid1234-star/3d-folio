@@ -17,6 +17,7 @@ import { Terrain } from './Terrain'
 import { placeBeside } from './roads'
 import { PAD_SECONDS } from './carPhysics'
 import { PlazaLetters } from './PlazaLetters'
+import { Knockables } from './Knockables'
 import { EDGE, LAKE, smooth, terrainHeight } from './terrainData'
 
 const lift = PADS.find(p => p.kind === 'race')!
@@ -479,6 +480,7 @@ export function World() {
       <Terrain />
       <BoostPads />
       <PlazaLetters />
+      <Knockables />
       {ALL_ISLANDS.map((isl) => <Island key={isl.id} isl={isl} />)}
       {!open && <group position={[secret.x, secret.y, secret.z]}>
         <mesh position={[0, 2, 0]} material={glow('#afadff', 1.05, .27)}>

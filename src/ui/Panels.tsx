@@ -118,6 +118,7 @@ export function Garage() {
   const set = useStore((s) => s.setGarage)
   const c = useStore((s) => s.custom)
   const setCustom = useStore((s) => s.setCustom)
+  const starPaint = useStore((s) => s.achievements.includes('secret'))
   if (!open) return null
   const wheels: WheelStyle[] = ['classic', 'spoked', 'chunky']
   const decals: Decal[] = ['none', 'stripe', 'dots', 'star']
@@ -126,7 +127,7 @@ export function Garage() {
         <p className="eyebrow">Garage</p>
         <h2>Customize your car</h2>
         <h3>Body</h3>
-        <div className="swatches">{BODY.map((k) => <button key={k} aria-pressed={c.body === k} className={c.body === k ? 'on' : ''} style={{ background: k }} onClick={() => setCustom({ body: k })} aria-label={`Body ${k}`} />)}</div>
+        <div className="swatches">{[...BODY, ...(starPaint ? ['#f4d27a'] : [])].map((k) => <button key={k} aria-pressed={c.body === k} className={c.body === k ? 'on' : ''} style={{ background: k }} onClick={() => setCustom({ body: k })} aria-label={`Body ${k}`} />)}</div>
         <h3>Accent</h3>
         <div className="swatches">{ACCENT.map((k) => <button key={k} aria-pressed={c.accent === k} className={c.accent === k ? 'on' : ''} style={{ background: k }} onClick={() => setCustom({ accent: k })} aria-label={`Accent ${k}`} />)}</div>
         <h3>Wheels</h3>

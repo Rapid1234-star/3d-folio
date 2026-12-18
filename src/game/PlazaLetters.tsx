@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { ExtrudeGeometry, Group, MeshStandardMaterial, Shape, Vector2, MathUtils } from 'three'
 import { car } from './carPhysics'
 import { sfx } from '../audio'
+import { useStore } from '../store'
 
 // Hand-drawn sign painter's alphabet. Each glyph is a separate bouncing body.
 const outlines: Record<string, number[][]> = {
@@ -39,7 +40,9 @@ export function PlazaLetters() {
       const mesh=root.current!.children[i]
       const p=mesh.position
       if(!body.age){
-        if(Math.abs(car.speed)<3 || car.y>2 || Math.hypot(car.x-body.x,car.z-12)>2.65) return
+        const struck = Math.abs(car.speed) > 3 && car.y < 2 && Math.hypot(car.x - body.x, car.z - 12) < 2.65
+        const chain = letters.some((other, j) => Math.abs(j - i) === 1 && other.age > 0.08 && other.age < 0.28)
+        if (!struck && !chain) return
         body.vx=car.vx*.3+(p.x-car.x)*4
         body.vz=car.vz*.38
         body.vy=9+i%3*2
@@ -69,7 +72,8 @@ export function PlazaLetters() {
         if(k===1) body.age=0
       }
     })
-    if(impact) sfx.bump()
+    if (impact) sfx.bump()
+    if (letters.every((body) => body.age > 0.2)) useStore.getState().unlock('name')
   })
   return <group ref={root} dispose={null}>
     {letters.map(({key,x},i)=><mesh key={i} position={[x,1.1,12]} geometry={glyphs[key]} material={paints[Number(i>=5)]} />)}
