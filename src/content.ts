@@ -96,7 +96,7 @@ export const SECTIONS: Record<SectionId, Section> = {
     lede: 'The tools I use to build, test and automate software.',
     keeper: {
       name: 'Rook',
-      lines: ['The forge is warm. Come see what’s in the toolbox.', 'Turbo cools down on its own. Save a burst for the ramps!'],
+      lines: ['The forge is warm. Come see what’s in the toolbox.', 'Hold turbo over a cyan circuit pad for a pink speed stack!'],
     },
     blocks: [
       { title: 'Languages', tags: ['Python', 'JavaScript', 'TypeScript', 'C++', 'SQL'] },

@@ -35,14 +35,14 @@ export function calibratedTier(h: DeviceHints, samples: number[]) {
 // Evaluate whole seconds, not isolated slow frames. After a downgrade wait
 // another 30s before trying the heavier tier again.
 export function qualityMonitor() {
-  let good = 0, bad = 0, cooldown = 0
+  let good = 0, bad = 0, upgradeDelay = 0
   return (tier: Quality, fps: number, ceiling: Quality): Quality => {
-    cooldown = Math.max(0, cooldown - 1)
-    good = fps >= 57 && !cooldown ? good + 1 : 0
+    upgradeDelay = Math.max(0, upgradeDelay - 1)
+    good = fps >= 57 && !upgradeDelay ? good + 1 : 0
     bad = fps < 42 ? bad + 1 : 0
     if (bad >= 3) {
       bad = 0
-      cooldown = 30
+      upgradeDelay = 30
       return lower(tier)
     }
     if (good >= 12) {

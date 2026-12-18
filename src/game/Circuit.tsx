@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { BOOST_PADS, CHECKPOINTS, CIRCUIT_N, GAP, TRACK_W, TRACK_Y, bank, ptAt, registerCircuit, roadPoint } from './circuitData'
 import { G, glow, toon } from './materials'
-import { car } from './carPhysics'
+import { car, PAD_SECONDS } from './carPhysics'
 import { CarModel } from './Car'
 import { GHOST_STRIDE, ghost, updateLift, updateRace } from './raceControl'
 import { currentUi, useStore } from '../store'
@@ -66,7 +66,7 @@ function buildRibbon() {
       .lerp(roadPoint(pad.i + Math.sign(z), x, y), Math.abs(z) / 5)
     const w = pad.width / 2
     for (const side of [-1, 1]) {
-      for (const end of [-5, 5]) quad(p(0, 0, 0.06), p(w * side, 0, 0.06), p(0, end, 0.06), p(w * side, end, 0.06), '#ff993e')
+      for (const end of [-5, 5]) quad(p(0, 0, 0.06), p(w * side, 0, 0.06), p(0, end, 0.06), p(w * side, end, 0.06), '#00bddb')
       for (const z of [-4.5, -1.4, 1.7]) {
         const x = side * (w - 0.5)
         quad(p(x, z, 0.1), p(x, z + 1.3, 0.1), p(0, z + 1.6, 0.1), p(0, z + 2.9, 0.1), cream)
@@ -125,7 +125,7 @@ function RaceController() {
       const dx = car.x - p.x, dz = car.z - p.z
       const inside = car.grounded && Math.abs(dx * Math.cos(p.h) - dz * Math.sin(p.h)) <= p.width / 2 &&
         Math.abs(dx * Math.sin(p.h) + dz * Math.cos(p.h)) <= 5
-      if (inside && !padState.current[i]) { car.boostT = Math.max(car.boostT, 1.15); sfx.turbo() }
+      if (inside && !padState.current[i]) { car.boostT = PAD_SECONDS; sfx.turbo() }
       padState.current[i] = inside
     })
   })

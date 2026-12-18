@@ -38,13 +38,15 @@ export function CameraRig() {
   const sheet = useMemo(() => matchMedia('(pointer: coarse), (max-height: 560px), (max-width: 760px)'), [])
   const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)'), [])
 
-  useFrame(({ size }, rawDt) => {
+  useFrame(({ size, clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.05)
     const st = useStore.getState()
     const cam = camera as THREE.PerspectiveCamera
     let targetFov = 62
 
     const ui = currentUi(st)
+    const kick = car.boosting && !reduced.matches && st.quality !== 'low' && !ui.inputLocked
+      ? (car.boostKind === 'stack' ? 1.5 : 1) : 0
     const preview = ui.mode === 'ready' || ui.mode === 'loader'
     if (ui.simFrozen && !preview) return
     if (preview) {
@@ -69,7 +71,7 @@ export function CameraRig() {
       d = Math.atan2(Math.sin(d), Math.cos(d))
       ang.current += d * (1 - Math.exp(-4.5 * dt))
       const portrait = THREE.MathUtils.smoothstep(1 - cam.aspect, 0, .62)
-      const dist = 10 + portrait * 6 + Math.min(sp, 52) * 0.085 + (car.boosting ? 1.8 : 0)
+      const dist = 10 + portrait * 6 + Math.min(sp, 52) * 0.085 + kick
       const hgt = 4.6 + portrait * 3 + (car.grounded ? 0 : car.vy * 0.02)
       tmp.set(car.x - Math.sin(ang.current) * dist, car.y + hgt, car.z - Math.cos(ang.current) * dist)
       pos.current.lerp(tmp, 1 - Math.exp(-7 * dt))
@@ -85,10 +87,11 @@ export function CameraRig() {
         pos.current.copy(tmp)
         lookAt.current.copy(look)
       }
-      targetFov = 62 + portrait * 15 + Math.min(sp / 52, 1) * 10 + (car.boosting ? 6 : 0)
+      targetFov = 62 + portrait * 15 + Math.min(sp / 52, 1) * 10 + kick * 6
     }
 
     camera.position.copy(pos.current)
+    if (kick) camera.position.y += .035 * kick * Math.sin(clock.elapsedTime * 42)
     if (car.landKick > 0.05 && st.started && !reduced.matches) {
       camera.position.y += (Math.random() - 0.5) * car.landKick * 0.5
     }

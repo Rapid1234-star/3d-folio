@@ -9,8 +9,8 @@ import { Icon } from './Icon'
 import { isTouchDevice } from './hooks'
 
 const controls = () => isTouchDevice()
-  ? 'Steer on the left. Gas, brake, jump and turbo on the right.'
-  : 'WASD or arrows to drive · Shift for turbo · Space to jump · R to reset · T for time · Y for rain · P to pause'
+  ? 'Steer on the left. Gas, brake and jump on the right. Hold TURBO for unlimited boost.'
+  : 'WASD or arrows to drive · Hold Shift or Y/RB on gamepad for turbo · Space to jump · R to reset · T for time · Y for rain · P to pause'
 
 function Graphics() {
   const mode = useStore(s => s.qualityMode)

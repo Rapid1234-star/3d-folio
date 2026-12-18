@@ -16,20 +16,29 @@ function Tool({ icon, label, action }: { icon: IconName; label: string; action: 
   )
 }
 
+// Cache the edge rays once. Only the composited SVG layer moves during turbo.
+const rays = Array.from({ length: 36 }, (_, i) => {
+  const a = i * Math.PI / 18
+  const x = Math.cos(a), y = Math.sin(a)
+  const near = (i % 3 === 0 ? 38 : 44) / Math.max(Math.abs(x), Math.abs(y))
+  return `M${x * near} ${y * near} L${x * 85 - .17 * y} ${y * 85 + .17 * x} l${.34 * y} ${-.34 * x}Z`
+}).join(' ')
+
 function Speedo() {
   const speed = useLive(() => Math.round(live.speed * 3.6), 80)
-  const meter = useLive(() => live.meter, 80)
-  const boosting = useLive(() => live.boosting, 80)
-  const status = boosting ? 'Boosting' : meter >= 1 ? 'Turbo ready' : 'Cooling'
-  return (
-    <div className={`speedo ${boosting ? 'boost' : ''}`}>
+  const kind = useLive(() => live.boostKind, 50)
+  const effects = useStore(s => s.quality !== 'low' && !currentUi(s).simFrozen)
+  const status = kind === 'stack' ? 'SPEED STACK' : kind === 'pad' ? 'BOOST PAD' : kind ? 'TURBO' : 'HOLD TURBO'
+  return <>
+    {effects && kind && speed > 65 && <svg className="speed-lines" aria-hidden="true" viewBox="-50 -50 100 100" preserveAspectRatio="none">
+      <path d={rays} fill="#ffffff80" />
+    </svg>}
+    {kind === 'stack' && <div className="stack-burst" aria-hidden="true">SPEED STACK!</div>}
+    <div className={`speedo ${kind ?? ''}`}>
       <div className="kmh"><b>{Math.abs(speed)}</b><span>km/h</span></div>
-      <div className="meter" role="meter" aria-label="Turbo readiness" aria-valuenow={Math.round(meter * 100)} aria-valuetext={status}>
-        <span><Icon name="bolt" size={14} />{status}</span>
-        <div><i style={{ transform: `scaleX(${meter})` }} /></div>
-      </div>
+      <span className="boost-label" role="status"><Icon name="bolt" size={14} />{status}</span>
     </div>
-  )
+  </>
 }
 
 function Progress() {
@@ -159,7 +168,7 @@ export function HUD() {
         </div>
       )}
       <Rings />
-      {!touch && <div className="keys"><kbd>WASD</kbd> Drive <kbd>Shift</kbd> Turbo <kbd>Space</kbd> Jump <kbd>R</kbd> Reset</div>}
+      {!touch && <div className="keys"><kbd>WASD</kbd> Drive <kbd>Shift</kbd> Hold turbo <kbd>Space</kbd> Jump <kbd>R</kbd> Reset</div>}
       <div className="bottom-left"><Minimap /></div>
       <Speedo />
     </div>

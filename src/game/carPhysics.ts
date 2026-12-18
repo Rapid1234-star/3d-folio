@@ -4,16 +4,15 @@ import type { Controls } from './input'
 
 /** Arcade vehicle model: yaw + slip + hop physics over analytic surfaces. */
 
+export type BoostKind = 'turbo' | 'pad' | 'stack'
 export const car = {
   x: 6, y: 0, z: 23, h: Math.PI + 0.15,
   vx: 0, vz: 0, vy: 0,
   grounded: true,
   drifting: false,
-  meter: 1,
   boostT: 0, // pad boosts are independent of manual turbo
-  turboT: 0,
-  cooldown: 0,
-  boosting: false,
+  boostKind: null as BoostKind | null,
+  get boosting() { return this.boostKind !== null },
   speed: 0, // signed forward speed
   steerVis: 0,
   roll: 0,
@@ -43,9 +42,7 @@ export function placeCar(x: number, y: number, z: number, h: number) {
   car.grounded = true
   car.drifting = false
   car.boostT = 0
-  car.boosting = false
-  car.turboT = car.cooldown = 0
-  car.meter = 1
+  car.boostKind = null
   car.stuckT = 0; car.anchorX = x; car.anchorZ = z
   car.groundVy = car.landKick = car.pitch = car.roll = car.steerVis = 0
   car.airTime = 0
@@ -54,17 +51,15 @@ export function placeCar(x: number, y: number, z: number, h: number) {
 
 export function respawnCar() {
   const s = car.safe
-  const cooldown = car.turboT > 0 ? COOLDOWN : car.cooldown
   placeCar(s.x, s.y + 0.5, s.z, s.h)
-  car.cooldown = cooldown
-  car.meter = 1 - cooldown / COOLDOWN
   car.safe = s
   carEvents.onRespawn?.()
 }
 
 const MAX = 34
 const BOOST_MAX = 52
-const COOLDOWN = 2.4
+const STACK_MAX = 58
+export const PAD_SECONDS = 1.15
 const IDLE = { throttle: 0, steer: 0, jump: false, turbo: false }
 
 export function stepCar(dt: number, c: Controls, locked: boolean) {
@@ -82,17 +77,9 @@ export function stepCar(dt: number, c: Controls, locked: boolean) {
   const driveable = car.grounded
 
   // --- turbo
-  car.cooldown = Math.max(0, car.cooldown - dt)
-  if (car.turboT > 0) {
-    car.turboT = input.turbo ? Math.max(0, car.turboT - dt) : 0
-    if (!car.turboT) car.cooldown = COOLDOWN
-  } else if (input.turbo && !car.cooldown) {
-    car.turboT = 1.6
-    carEvents.onBoost?.()
-  }
-  car.meter = car.turboT > 0 ? 0 : 1 - car.cooldown / COOLDOWN
+  if (input.turbo && (car.boostKind === null || car.boostKind === 'pad')) carEvents.onBoost?.()
   car.boostT = Math.max(0, car.boostT - dt)
-  car.boosting = car.turboT > 0 || car.boostT > 0
+  car.boostKind = car.boostT > 0 ? (input.turbo ? 'stack' : 'pad') : (input.turbo ? 'turbo' : null)
 
   // --- steering
   car.drifting = driveable && vf > 17 && Math.abs(input.steer) > 0.68
@@ -106,7 +93,7 @@ export function stepCar(dt: number, c: Controls, locked: boolean) {
   let vl = car.vx * -nhc + car.vz * nhs
 
   // --- drive
-  const maxV = car.boosting ? BOOST_MAX : MAX
+  const maxV = car.boostKind === 'stack' ? STACK_MAX : car.boosting ? BOOST_MAX : MAX
   if (driveable) {
     if (input.throttle > 0) {
       const acc = car.boosting ? 62 : 30

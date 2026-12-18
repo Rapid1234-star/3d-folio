@@ -8,9 +8,9 @@ Use Node 22.12+ and npm. From this directory run `npm ci`, then `npm run dev`. `
 
 ## Controls
 
-- Keyboard: WASD or arrows, Shift for turbo (up to 1.6 seconds, then 2.4 seconds of cooldown), Space to jump, R to recover. T advances the lighting preset; Y toggles rain.
-- Touch: steer on the left; gas, brake, jump and turbo on the right.
-- Standard gamepad: left stick, RT/A accelerate, LT/B brake, X jump, Y/RB turbo, Back reset.
+- Keyboard: WASD or arrows, hold Shift for unlimited turbo, Space to jump, R to recover. T advances the lighting preset; Y toggles rain.
+- Touch: steer on the left; gas, brake, jump and hold TURBO on the right.
+- Standard gamepad: left stick, RT/A accelerate, LT/B brake, X jump, hold Y/RB for turbo, Back reset.
 
 ## Project guide
 
@@ -26,6 +26,6 @@ Use Node 22.12+ and npm. From this directory run `npm ci`, then `npm run dev`. `
 
 ## Regression checks
 
-Start in a fresh browser profile. Check direct navigation without driving, then drive through the name, jump, boost twice across cooldown, and switch graphics settings. Check trees retain foliage, night signage is legible and delivery beams fade close to the car. Try the Skills ramp at normal and boosted speed. Visit seven districts, check lift access, race twice to check the ghost, and return to the valley. Repeat touch driving in portrait and landscape.
+Start in a fresh browser profile. Check direct navigation without driving, then drive through the name, jump, hold and release turbo, and switch graphics settings. Check trees retain foliage, night signage is legible and delivery beams fade close to the car. Try the Skills ramp at normal and boosted speed. Visit seven districts, check lift access, hold turbo over a cyan circuit pad for a pink speed stack, race twice to check the ghost, and return to the valley. Repeat touch driving in portrait and landscape.
 
 Short local browser samples at the plaza: Medium desktop 69 FPS, Low touch emulation about 60 FPS in both orientations with one active game. These are not physical phone benchmarks or guarantees for the full course.

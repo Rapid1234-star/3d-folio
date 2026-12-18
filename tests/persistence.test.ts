@@ -149,5 +149,7 @@ test('fingerprint snapshots match the circuit and private drive constants', asyn
   const acc = source.match(/const acc = car\.boosting \? ([\d.]+) : ([\d.]+)/)
   assert.equal(gameplay.boostAcceleration, Number(acc?.[1]))
   assert.equal(gameplay.acceleration, Number(acc?.[2]))
-  if (GAMEPLAY_REV === 1) assert.equal(GAMEPLAY_FINGERPRINT, '8bcfca41', 'Bump GAMEPLAY_REV for gameplay changes')
+  assert.equal(gameplay.stackMax, Number(source.match(/const STACK_MAX = ([\d.]+)/)?.[1]))
+  assert.equal(gameplay.padSeconds, (await import('../src/game/carPhysics')).PAD_SECONDS)
+  if (GAMEPLAY_REV === 2) assert.equal(GAMEPLAY_FINGERPRINT, '1471bdf8', 'Bump GAMEPLAY_REV for gameplay changes')
 })

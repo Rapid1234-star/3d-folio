@@ -214,8 +214,7 @@ export const live = {
   pin: { x: 0, y: 0, visible: false },
   cine: false,
   speed: 0,
-  meter: 1, // Reusable turbo readiness, 0 (cooling) to 1 (ready).
-  boosting: false,
+  boostKind: null as import('./game/carPhysics').BoostKind | null,
   drifting: false,
   raceMs: 0,
   lapMs: 0,

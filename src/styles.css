@@ -74,11 +74,18 @@ kbd { font: 700 12px var(--font-b); color: var(--gold); background: #fff1de17; b
 .kmh { font-family: var(--font-h); line-height: 1; }
 .kmh b { font-size: 40px; font-weight: 800; }
 .kmh span { margin-left: 5px; font-size: 14px; font-weight: 700; }
-.speedo.boost .kmh b { color: var(--gold); }
-.meter { width: 120px; }
-.meter div { background: #fff1de33; border-radius: 6px; margin-top: 4px; overflow: hidden; }
-.meter i { display: block; height: 7px; transform-origin: left; background: linear-gradient(90deg, var(--coral), var(--gold)); transition: transform .08s linear; }
-.meter span { display: flex; align-items: center; gap: 4px; font: 700 11px/16px var(--font-b); letter-spacing: .08em; color: var(--gold); text-transform: uppercase; }
+.speedo.turbo { color: #ffca60; }
+.speedo.pad { color: #68faff; }
+.speedo.stack { color: #ff91c8; }
+.boost-label { display: flex; align-items: center; gap: 4px; font: 800 12px/16px var(--font-b); white-space: nowrap; }
+.stack-burst { position: fixed; top: 23%; left: 50%; transform: translateX(-50%) rotate(-7deg); padding: .2em .75em;
+  background: #ef237c; color: white; border: 3px solid var(--ink); box-shadow: 4px 4px var(--ink);
+  font: italic 900 clamp(16px, 3vw, 36px)/1.1 var(--font-h); text-shadow: 2px 2px var(--ink);
+  animation: stack-pop .95s both; pointer-events: none; }
+@keyframes stack-pop { from { scale: .7; } 16% { scale: 1.08; } 30%, 78% { scale: 1; opacity: 1; } to { opacity: 0; } }
+.speed-lines { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  animation: rush .48s linear infinite; }
+@keyframes rush { from { transform: scale(.93); opacity: 0; } 45% { opacity: 1; } to { transform: scale(1.16); opacity: 0; } }
 .racehud { position: fixed; z-index: 10; top: var(--top); left: var(--left); right: var(--right); margin: auto; width: fit-content; display: flex; gap: 18px; align-items: center; padding: 6px 16px; border-radius: 18px; background: var(--glass); }
 .racehud .ghost { min-height: 44px; }
 .racehud div { display: grid; text-align: center; }
@@ -177,8 +184,7 @@ dialog.modal::backdrop { background: #20132fa8; }
   .speedo { gap: 10px; padding: 6px 12px; border-radius: 16px; }
   .kmh b { font-size: 28px; }
   .kmh span { font-size: 12px; }
-  .meter { width: 100px; }
-  .meter span { font-size: 10px; letter-spacing: .04em; }
+  .boost-label { font-size: 10px; }
 }
 @media (max-width: 680px) {
   .hud-row { flex-direction: column-reverse; }
@@ -224,7 +230,6 @@ dialog.modal::backdrop { background: #20132fa8; }
   .mobile .speedo, .mobile.racing .speedo { bottom: var(--bottom); top: auto; right: auto; left: 50%; transform: translateX(-50%); gap: 6px; padding: 4px 9px; }
   .mobile .kmh b { font-size: 24px; }
   .mobile .kmh span { font-size: 10px; }
-  .mobile .meter { width: 94px; }
   .stick { width: 138px; height: 66px; }
   .stick i { width: 48px; height: 48px; }
   .tbtns { gap: 6px; }
@@ -239,5 +244,7 @@ dialog.modal::backdrop { background: #20132fa8; }
 }
 @media (prefers-reduced-motion: reduce) {
   .overlay, .garage, .toast, .countdown, .countdown.go { animation: none; }
-  .cta, .meter i, .ibtn { transition: none; }
+  .cta, .ibtn { transition: none; }
+  .speed-lines { display: none; }
+  .stack-burst { animation: none; }
 }

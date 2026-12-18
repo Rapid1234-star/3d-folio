@@ -6,6 +6,7 @@ import { controls, installInput, pressed, readInput } from './input'
 import { groundAt } from './surfaces'
 import { coachwork, wheelGeometry } from './carGeometry'
 import { CarEffects } from './CarEffects'
+import { BoostTrails, exhaust } from './BoostTrails'
 import { currentUi, live, useStore, type Customization } from '../store'
 import { setMusic, sfx, updateEngine } from '../audio'
 
@@ -22,6 +23,9 @@ export function CarModel({ custom, ghost = false }: { custom: Customization; gho
   const aim = useMemo(() => new T.Object3D(), [])
   const wheels = useRef<(T.Group | null)[]>([])
   const flames = useRef<(T.Group | null)[]>([])
+  const flamePaint = useRef<(T.MeshBasicMaterial | null)[]>([])
+  const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)'), [])
+  const plume = useMemo(() => new T.Color(), [])
   useEffect(() => () => { Object.values(parts).forEach(g => g.dispose()) }, [parts])
   useEffect(() => () => wheel.dispose(), [wheel])
 
@@ -40,10 +44,12 @@ export function CarModel({ custom, ghost = false }: { custom: Customization; gho
     if (brakes.current) brakes.current.emissiveIntensity = controls.throttle < 0 ? 4.2 : 1.05
     if (headlights.current) headlights.current.emissiveIntensity = night ? 2.4 : .72
     if (light.current) light.current.visible = night
+    if (car.boostKind) plume.set(exhaust[car.boostKind])
     flames.current.forEach((f, i) => {
       if (!f) return
       f.visible = car.boosting
-      f.scale.z = 1.05 + .23 * Math.sin(time * 51 + i) + .11 * Math.sin(time * 103)
+      flamePaint.current[i]?.color.copy(plume)
+      f.scale.z = (car.boostKind === 'stack' ? 2.2 : 1.65) + (reduced.matches ? 0 : .2 * Math.sin(time * 36 + i))
     })
   })
 
@@ -69,12 +75,18 @@ export function CarModel({ custom, ghost = false }: { custom: Customization; gho
         {[-1, 1].map((side, i) =>
           <group key={side} ref={g => { flames.current[i] = g }} position={[side * .64, .454, -2.19]}>
             <mesh position-z={-.59} rotation-x={-Math.PI / 2}>
-              <coneGeometry args={[.157, 1.2, 9]} />
-              <meshBasicMaterial color={[3, .43, .07]} transparent opacity={.69} depthWrite={false} toneMapped={false} />
+              <coneGeometry args={[.23, 1.2, 9]} />
+              <meshBasicMaterial ref={m => { flamePaint.current[i] = m }} transparent opacity={.88} depthWrite={false} toneMapped={false} />
             </mesh>
             <mesh position-z={-.326} rotation-x={-Math.PI / 2}>
-              <coneGeometry args={[.102, .67, 9]} />
+              <coneGeometry args={[.14, .78, 9]} />
               <meshBasicMaterial color={[4, 2.4, .75]} toneMapped={false} />
+            </mesh>
+            <mesh rotation-y={Math.PI} position-z={-.1}>
+              <planeGeometry args={[1.65, 1.65]} />
+              <shaderMaterial transparent depthWrite={false} blending={T.AdditiveBlending} uniforms={{ tint: { value: plume } }}
+                vertexShader={`varying vec2 p; void main(){ p=2.*uv-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`}
+                fragmentShader={`varying vec2 p; uniform vec3 tint; void main(){ gl_FragColor=vec4(tint,1.-smoothstep(0.,1.,length(p))); }`} />
             </mesh>
           </group>)}
       </>}
@@ -129,8 +141,7 @@ export function Car() {
     for (let i = 0; i < 2; i++) stepCar(dt / 2, c, locked)
 
     live.speed = Math.abs(car.speed)
-    live.meter = car.meter
-    live.boosting = car.boosting
+    live.boostKind = car.boostKind
     live.drifting = car.drifting
     live.grounded = car.grounded
     live.airTime = car.grounded ? 0 : car.airTime
@@ -171,6 +182,7 @@ export function Car() {
           fragmentShader={`varying vec2 p; void main(){ gl_FragColor=vec4(.075,.036,.13,.42*(1.-smoothstep(.12,.98,length(p*p)))); }`} />
       </mesh>
     </group>
+    <BoostTrails vehicle={group} />
     <CarEffects />
   </>
 }

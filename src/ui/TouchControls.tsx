@@ -22,7 +22,8 @@ function HoldButton({ k, label, cls }: { k: 'gas' | 'brake' | 'jump' | 'turbo'; 
       onPointerUp={() => set(false)}
       onPointerCancel={() => set(false)}
       onContextMenu={(e) => e.preventDefault()}
-      aria-label={label}
+      aria-label={k === 'turbo' ? 'Hold for unlimited turbo' : label}
+      aria-pressed={down}
     >
       {label}
     </button>
