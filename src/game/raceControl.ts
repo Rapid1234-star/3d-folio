@@ -4,30 +4,12 @@ import { cine, snapCamera } from './CameraRig'
 import { CAR_RADIUS, FALL_Y, LAPS } from './config'
 import { PADS } from './worldData'
 import { live, useStore } from '../store'
+import { ghost, saveGhost } from '../persistence/progress'
 import { sfx } from '../audio'
 
 /** Time-trial state machine. Called every frame from <RaceController/>. */
 
-const GHOST_KEY = 'sky-courier-ghost:skyline-v2'
-export const GHOST_STRIDE = 6
-export const ghost = {
-  ...loadGhost(), // [x,y,z,heading,pitch,roll] at 20 Hz
-  rec: [] as number[],
-  active: false,
-  t: 0,
-}
-
-function loadGhost(): { data: number[]; lapBest: number } {
-  try {
-    const raw = localStorage.getItem(GHOST_KEY)
-    if (raw) {
-      const { data, lapBest } = JSON.parse(raw)
-      if (Number.isFinite(lapBest) && lapBest > 0 && Array.isArray(data) && data.length >= 2 * GHOST_STRIDE &&
-        data.length % GHOST_STRIDE === 0 && data.every(Number.isFinite)) return { data, lapBest }
-    }
-  } catch { /* unavailable or corrupt storage */ }
-  return { data: [], lapBest: Infinity }
-}
+export { ghost, GHOST_STRIDE } from '../persistence/progress'
 
 const rt = {
   startAt: 0,
@@ -173,7 +155,7 @@ export function updateRace(dt: number) {
         ghost.lapBest = lapMs
         ghost.data = ghost.rec.slice()
         ghost.active = true
-        try { localStorage.setItem(GHOST_KEY, JSON.stringify({ data: ghost.data, lapBest: lapMs })) } catch { /* ignore */ }
+        saveGhost()
       }
       ghost.rec = []
       recordFrame()

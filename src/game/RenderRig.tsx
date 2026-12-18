@@ -47,7 +47,10 @@ export function ShadowWorld({ children }: { children: ReactNode }) {
 
 declare global {
   interface Window {
-    __perf?: { fps: number; calls: number; drawCalls: number; triangles: number; dpr: number }
+    __perf?: {
+      fps: number; calls: number; drawCalls: number; triangles: number; dpr: number
+      renderer: string; geometries: number; textures: number; meshes: number; frame: number
+    }
   }
 }
 
@@ -57,22 +60,36 @@ export function DevPerf() {
   useLayoutEffect(() => {
     const reset = gl.info.autoReset
     gl.info.autoReset = false
-    window.__perf = { fps: 0, calls: 0, drawCalls: 0, triangles: 0, dpr: gl.getPixelRatio() }
+    const ctx = gl.getContext()
+    const debug = ctx.getExtension('WEBGL_debug_renderer_info')
+    const renderer = debug ? ctx.getParameter(debug.UNMASKED_RENDERER_WEBGL) : 'unavailable'
+    window.__perf = {
+      fps: 0, calls: 0, drawCalls: 0, triangles: 0, dpr: gl.getPixelRatio(),
+      renderer, geometries: 0, textures: 0, meshes: 0, frame: 0,
+    }
     return () => {
       gl.info.autoReset = reset
       delete window.__perf
     }
   }, [gl])
   // Read the previous whole frame, including shadow maps and all composer passes.
-  useFrame((_, dt) => {
+  useFrame(({ scene }, dt) => {
+    const perf = window.__perf
+    if (!perf) return
+    const { calls, triangles } = gl.info.render
+    perf.frame++
+    perf.calls = perf.drawCalls = calls
+    perf.triangles = triangles
+    perf.geometries = gl.info.memory.geometries
+    perf.textures = gl.info.memory.textures
     const s = sample.current
     s.frames++
     s.seconds += dt
-    if (s.seconds >= 0.5 && window.__perf) {
-      const { calls, triangles } = gl.info.render
-      Object.assign(window.__perf, {
-        fps: Math.round(s.frames / s.seconds), calls, drawCalls: calls, triangles, dpr: gl.getPixelRatio(),
-      })
+    if (s.seconds >= 0.5) {
+      perf.fps = Math.round(s.frames / s.seconds)
+      perf.dpr = gl.getPixelRatio()
+      perf.meshes = 0
+      scene.traverse(node => { if (node instanceof Mesh) perf.meshes++ })
       s.frames = s.seconds = 0
     }
     gl.info.reset()

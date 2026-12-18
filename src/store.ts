@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import { SECTION_ORDER, type IslandId, type SectionId } from './game/config'
+import { SECTION_ORDER, type SectionId } from './game/config'
+import { defaults, loadProgress, RESET_NOTICE, resetProgress, saveProgress, type Progress } from './persistence/progress'
 
 export type Quality = 'low' | 'medium' | 'high'
 export type WheelStyle = 'classic' | 'spoked' | 'chunky'
@@ -40,22 +41,11 @@ export interface RaceState {
   newBest: boolean
 }
 
-interface Persisted {
-  visited: IslandId[]
-  sparks: number
-  collected: string[]
-  achievements: string[]
-  custom: Customization
+interface State extends Progress {
+  // Compatibility selectors for existing HUD, results and graphics consumers.
   quality: Quality
-  muted: boolean
-  best: number[] // top lap-total times (ms)
+  best: number[]
   bestLap: number | null
-  bestAir: number
-  driftTime: number
-  seenIntro: boolean
-}
-
-interface State extends Persisted {
   started: boolean
   mode: 'hub' | 'circuit'
   overlay: SectionId | null
@@ -73,6 +63,8 @@ interface State extends Persisted {
   setFastNav: (v: boolean) => void
   setCustom: (c: Partial<Customization>) => void
   setQuality: (q: Quality) => void
+  setQualityMode: (mode: Progress['qualityMode']) => void
+  setAutoQuality: (q: Quality) => void
   toggleMute: () => void
   collect: (id: string) => void
   unlock: (id: string) => void
@@ -86,55 +78,17 @@ interface State extends Persisted {
   resetProgress: () => void
 }
 
-const KEY = 'sky-courier-v1'
-const defaults: Persisted = {
-  visited: [],
-  sparks: 0,
-  collected: [],
-  achievements: [],
-  custom: { body: '#ff6f61', accent: '#ffd166', wheels: 'classic', decal: 'stripe' },
-  quality: 'medium',
-  muted: false,
-  best: [],
-  bestLap: null,
-  bestAir: 0,
-  driftTime: 0,
-  seenIntro: false,
-}
-
-function load(): Persisted {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (raw) {
-      const saved: Persisted = { ...defaults, ...JSON.parse(raw) }
-      // Five-stop saves retain deliveries, but the new route has two more stops.
-      if (!SECTION_ORDER.every((id) => saved.visited.includes(id))) {
-        saved.visited = saved.visited.filter((id) => id !== 'secret')
-        saved.achievements = saved.achievements.filter((id) => id !== 'tour' && id !== 'secret')
-      }
-      return saved
-    }
-  } catch {
-    /* ignore */
-  }
-  const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
-  return { ...defaults, quality: coarse ? 'low' : 'medium' }
+function withAliases(p: Progress) {
+  return { ...p, quality: p.qualityTier, best: p.records.best, bestLap: p.records.bestLap }
 }
 
 let toastId = 1
 
 export const useStore = create<State>((set, get) => {
-  const save = () => {
-    const s = get()
-    const p: Persisted = {
-      visited: s.visited, sparks: s.sparks, collected: s.collected, achievements: s.achievements,
-      custom: s.custom, quality: s.quality, muted: s.muted, best: s.best, bestLap: s.bestLap,
-      bestAir: s.bestAir, driftTime: s.driftTime, seenIntro: s.seenIntro,
-    }
-    try { localStorage.setItem(KEY, JSON.stringify(p)) } catch { /* ignore */ }
-  }
+  const loaded = loadProgress()
+  const save = () => saveProgress(get())
   return {
-    ...load(),
+    ...withAliases(loaded.progress),
     started: false,
     mode: 'hub',
     overlay: null,
@@ -144,7 +98,14 @@ export const useStore = create<State>((set, get) => {
     celebrate: false,
     toasts: [],
     race: { phase: 'idle', lap: 1, cp: 0, lapTimes: [], total: 0, newBest: false },
-    start: () => { set({ started: true, seenIntro: true }); save() },
+    start: () => {
+      set({ started: true, seenIntro: true })
+      if (loaded.notice) {
+        loaded.notice = false
+        get().toast(RESET_NOTICE)
+      }
+      save()
+    },
     deliver: (id) => {
       const s = get()
       if (id === 'secret') {
@@ -165,7 +126,13 @@ export const useStore = create<State>((set, get) => {
     setAchievementsOpen: (v) => set(v ? { achievementsOpen: true, garage: false, overlay: null, fastNav: false } : { achievementsOpen: false }),
     setFastNav: (v) => set(v ? { fastNav: true, overlay: null, garage: false, achievementsOpen: false } : { fastNav: false }),
     setCustom: (c) => { set({ custom: { ...get().custom, ...c } }); save() },
-    setQuality: (q) => { set({ quality: q }); save() },
+    setQuality: (q) => { set({ quality: q, qualityTier: q, qualityMode: 'manual' }); save() },
+    setQualityMode: (qualityMode) => { set({ qualityMode }); save() },
+    setAutoQuality: (q) => {
+      if (get().qualityMode !== 'auto' || get().qualityTier === q) return
+      set({ quality: q, qualityTier: q })
+      save()
+    },
     toggleMute: () => { set({ muted: !get().muted }); save() },
     collect: (id) => {
       const s = get()
@@ -193,7 +160,8 @@ export const useStore = create<State>((set, get) => {
       const s = get()
       const best = [...s.best, total].sort((a, b) => a - b).slice(0, 5)
       const newBest = s.bestLap === null || bestLap < s.bestLap
-      set({ best, bestLap: newBest ? bestLap : s.bestLap, race: { ...s.race, phase: 'finished', total, newBest } })
+      const records = { ...s.records, best, bestLap: newBest ? bestLap : s.bestLap }
+      set({ records, best, bestLap: records.bestLap, race: { ...s.race, phase: 'finished', total, newBest } })
       get().unlock('lap')
       save()
     },
@@ -206,8 +174,10 @@ export const useStore = create<State>((set, get) => {
     setBestAir: (sec) => { if (sec > get().bestAir) { set({ bestAir: sec }); save() } },
     setCelebrate: (v) => set({ celebrate: v }),
     resetProgress: () => {
-      set({ ...defaults, custom: get().custom, quality: get().quality, muted: get().muted, celebrate: false })
-      save()
+      const { custom, qualityMode, qualityTier, muted } = get()
+      loaded.notice = false
+      resetProgress()
+      set({ ...withAliases({ ...defaults(), custom, qualityMode, qualityTier, muted }), celebrate: false, toasts: [] })
     },
   }
 })
