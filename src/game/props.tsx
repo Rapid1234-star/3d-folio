@@ -200,7 +200,7 @@ export function Label({
   useCardLayout(ref, width, H / W, false)
   return (
     <sprite ref={ref} position={p} scale={[width, (width * H) / W, 1]} renderOrder={5}>
-      <spriteMaterial map={tex} transparent depthWrite={false} toneMapped={false} fog={false} />
+      <spriteMaterial map={tex} transparent depthTest depthWrite={false} toneMapped={false} fog={false} />
     </sprite>
   )
 }
@@ -251,10 +251,13 @@ function useCardLayout(ref: React.RefObject<THREE.Sprite | null>, width: number,
       if (parent) continue
       s.getWorldPosition(wp).applyMatrix4(camera.matrixWorldInverse)
       const d = (card.depth = -wp.z)
-      const opacity = smooth(d, 3, 8) * (1 - smooth(d, speech ? 31 : 59, speech ? 42 : 91))
+      const range = wp.length()
+      const opacity = smooth(d, 2, 6) * (1 - smooth(range, speech ? 31 : 52, speech ? 42 : 82))
       if (opacity < 0.03) continue
+      // Keep captions below the HUD on approach; preserve world depth for occlusion.
+      s.center.y = speech ? s.center.y : .5 + .52 * (1 - smooth(d, 9, 24))
       wp.applyMatrix4(camera.projectionMatrix)
-      if (Math.abs(wp.x) > 1 || Math.abs(wp.y) > 1) continue
+      if (Math.abs(wp.x) > 1 || Math.abs(wp.y) > 1.2) continue
       const max = Math.min(speech ? 268 : 212, size.width * (speech ? 0.7 : 0.46))
       const px = (card.w = Math.min(max, Math.max(speech ? 202 : 128, (focal * card.width) / d)))
       const units = (px * d) / focal
@@ -318,7 +321,7 @@ export function Bubble({ p, name, text }: { p: V3; name: string; text: string })
   useCardLayout(ref, width, H / W, true)
   return (
     <sprite ref={ref} position={p} center={[0.5, 0]} scale={[width, (width * H) / W, 1]} renderOrder={6}>
-      <spriteMaterial map={tex} transparent depthWrite={false} depthTest toneMapped={false} fog={false} />
+      <spriteMaterial map={tex} transparent depthTest depthWrite={false} toneMapped={false} fog={false} />
     </sprite>
   )
 }

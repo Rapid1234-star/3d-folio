@@ -1,0 +1,93 @@
+.journal {
+  --width: min(365px, 34vw);
+  position: fixed;
+  z-index: 12;
+  top: calc(var(--top) + 62px);
+  right: var(--right);
+  width: var(--width);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.42;
+}
+.pin {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  stroke: var(--district);
+  stroke-width: 2;
+  fill: var(--ink);
+  filter: drop-shadow(0 1px 1px #291938aa);
+}
+.pin line { stroke-dasharray: 5 4; }
+.paper {
+  position: relative;
+  background: #fff7e8;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 5px var(--ink), 0 12px 32px #23153444;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--top) - var(--bottom) - 154px);
+  animation: reveal-page .22s ease-out;
+}
+@keyframes reveal-page { from { opacity: 0; translate: 0 6px; } }
+.paper header, .paper footer, .cover { display: flex; align-items: center; gap: 8px; }
+.paper header { padding: 12px 16px; background: var(--district); border-bottom: 2px solid; }
+.paper header div { margin-right: auto; }
+.paper header small { text-transform: uppercase; letter-spacing: .12em; font-weight: 800; font-size: 10px; }
+.paper h2, .paper h3 { margin: 0; font: 800 26px/1.1 var(--font-h); }
+.paper h3 { font-size: 17px; }
+.paper small { font-weight: 700; }
+.paper p { margin: 5px 0; }
+.paper a { color: inherit; text-decoration-thickness: 2px; text-decoration-color: #876d94; text-underline-offset: 3px; }
+.paper a:hover { color: #006866; }
+.paper button {
+  min-width: 38px; height: 38px; border: 1px solid; border-radius: 12px;
+  color: var(--ink); background: #fff7e8; font-weight: 800; display: grid; place-items: center;
+}
+.paper button:hover { background: white; box-shadow: 0 2px var(--ink); }
+.entries { padding: 10px 18px 16px; overflow: auto; overscroll-behavior: contain; user-select: text; }
+.entries:focus-visible { outline-offset: -3px; }
+.entries section { margin-top: 12px; border-top: 1px dashed #66487566; padding-top: 10px; }
+.paper footer { gap: 18px; font-weight: 800; margin-top: 12px; }
+.cover { position: relative; justify-content: space-between; padding: 0 7px; height: 115px; margin-bottom: 12px; }
+.cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 12px; }
+.cover button { position: relative; font-size: 24px; border-radius: 50%; }
+.opening { position: fixed; z-index: 10; bottom: calc(var(--bottom) + 80px); left: 50%; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+.hud .toasts { justify-items: start; top: calc(var(--top) + 58px); }
+.hud .toast { padding: 7px 12px; font-size: 13px; max-width: min(340px, 48vw); text-align: left; border-radius: 13px; }
+.hud.racing .toasts { top: calc(var(--top) + 68px); }
+@media (pointer: coarse), (max-height: 560px), (max-width: 760px) {
+  .pin { display: none; }
+  .journal { inset: auto calc(var(--right) + 178px) var(--bottom) calc(var(--left) + 178px); width: auto; font-size: 13px; }
+  .paper { max-height: min(37dvh, 240px); }
+  .paper header { padding: 4px 10px; }
+  .paper h2 { font-size: 19px; }
+  .paper header div { display: flex; flex-direction: row-reverse; align-items: center; gap: 10px; }
+  .paper header small { letter-spacing: .04em; }
+  .entries { padding: 5px 12px 12px; }
+  .entries section { margin-top: 4px; padding-top: 5px; }
+  .entries > p:first-child { display: none; }
+  .entries section:first-of-type { border: none; padding-top: 0; }
+  .cover { width: 38%; float: left; margin: 0 10px 6px 0; height: 70px; padding: 0; }
+  .cover button { min-width: 32px; height: 34px; }
+  .paper h3 { font-size: 15px; }
+  .paper footer { clear: both; }
+  #root:has(.journal) :is(.speedo,.keys) { display: none; }
+  .mobile .toasts { left: calc(var(--left) + 132px); }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .journal { right: calc(var(--right) + 148px); left: calc(var(--left) + 148px); }
+  .hud.mobile .toasts { left: calc(var(--left) + 94px); }
+  .hud.mobile .toast { font-size: 12px; max-width: 39vw; }
+  .opening { bottom: calc(var(--bottom) + 48px); }
+}
+@media (max-width: 680px) {
+  .journal { inset: auto var(--right) calc(var(--bottom) + 176px) var(--left); }
+  .paper header small { display: none; }
+  .opening { bottom: calc(var(--bottom) + 184px); }
+}
+@media (prefers-reduced-motion: reduce) { .paper { animation: none; } }

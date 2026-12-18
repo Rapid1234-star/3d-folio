@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { live, useStore } from '../store'
+import { currentUi, live, useStore } from '../store'
 import { SECTION_ORDER, ISLANDS, LAPS } from '../game/config'
 import { exitRace, fmt } from '../game/raceControl'
 import { setMuted } from '../audio'
@@ -101,12 +101,25 @@ function Flash() {
 }
 
 function Toasts() {
-  const toasts = useStore((s) => s.toasts)
+  const toast = useStore(s => s.toasts[0])
+  const frozen = useStore(s => currentUi(s).simFrozen)
+  useEffect(() => {
+    if (!toast || frozen) return
+    const timer = setTimeout(() => useStore.setState(s =>
+      s.toasts[0] === toast ? { toasts: s.toasts.slice(1) } : s), 3000)
+    return () => clearTimeout(timer)
+  }, [toast, frozen])
   return (
     <div className="toasts" aria-live="polite">
-      {toasts.slice(-2).map((t) => <div key={t.id} className={`toast ${t.kind ?? ''}`}>{t.text}</div>)}
+      {toast && <div key={toast.id} className={`toast ${toast.kind}`}>{toast.text}</div>}
     </div>
   )
+}
+
+function Opening() {
+  const percent = useLive(() => live.pad.latched ? 0 : Math.ceil(live.pad.charge * 100), 40)
+  if (!percent) return null
+  return <div className="chip opening" role="progressbar" aria-label="Opening" aria-valuenow={percent}>Opening… {percent}%</div>
 }
 
 export function HUD() {
@@ -126,6 +139,7 @@ export function HUD() {
     <div className={`hud ${touch ? 'mobile' : ''} ${racing ? 'racing' : ''}`}>
       <Flash />
       <Toasts />
+      {!racing && <Opening />}
       {racing ? <RaceHud /> : (
         <div className="hud-row">
           <div className="top-left"><Progress /><Clock /></div>

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { live, useStore } from '../store'
+import { currentUi, live, useStore } from '../store'
 import { G } from './materials'
 
 import { car } from './carPhysics'
@@ -229,8 +229,8 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
   }, [scene])
 
   useFrame((_, rawDt) => {
-    const dt = Math.min(rawDt, 0.1)
-    const started = useStore.getState().started
+    const started = !currentUi().simFrozen
+    const dt = started ? Math.min(rawDt, 0.1) : 0
     const t = transition.current
     if (t.progress < 1) {
       t.progress = Math.min(1, t.progress + dt / 2.4)
@@ -306,7 +306,8 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
         shadow-bias={-0.00018} shadow-normalBias={0.055} shadow-radius={2}>
         <orthographicCamera attach="shadow-camera" args={[-extent, extent, extent, -extent, 1, 220]} />
       </directionalLight>
-      <mesh ref={dome} renderOrder={-10} frustumCulled={false}>
+      {/* Last opaque draw: depth rejects sky fragments behind terrain and buildings. */}
+      <mesh ref={dome} renderOrder={10} frustumCulled={false}>
         <sphereGeometry args={[1800, 24, 16]} />
         <shaderMaterial vertexShader={domeVert} fragmentShader={domeFrag} uniforms={uniforms} side={THREE.BackSide} depthWrite={false} fog={false} />
       </mesh>

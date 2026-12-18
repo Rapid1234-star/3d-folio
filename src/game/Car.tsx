@@ -6,7 +6,7 @@ import { controls, installInput, pressed, readInput } from './input'
 import { groundAt } from './surfaces'
 import { coachwork, wheelGeometry } from './carGeometry'
 import { CarEffects } from './CarEffects'
-import { live, useStore, type Customization } from '../store'
+import { currentUi, live, useStore, type Customization } from '../store'
 import { setMusic, sfx, updateEngine } from '../audio'
 
 const corners = [[-1, 1], [1, 1], [-1, -1], [1, -1]]
@@ -118,7 +118,13 @@ export function Car() {
     const dt = Math.min(rawDt, .05)
     const st = useStore.getState()
     const c = readInput()
-    const locked = !st.started || st.overlay !== null || st.garage || live.countdown > 0 || st.fastNav || st.achievementsOpen
+    const { inputLocked: locked, simFrozen } = currentUi(st)
+    if (simFrozen) {
+      pressed.reset = false
+      updateEngine(0, 0, false, false)
+      setMusic(0, live.hour < 6 || live.hour > 19.5 ? 1 : 0)
+      return
+    }
     if (pressed.reset) { pressed.reset = false; if (!locked) respawnCar() }
     for (let i = 0; i < 2; i++) stepCar(dt / 2, c, locked)
 
@@ -131,7 +137,7 @@ export function Car() {
     live.car.x = car.x; live.car.z = car.z; live.car.h = car.h
     live.respawnFlash = Math.max(0, live.respawnFlash - dt * 1.6)
     if (car.speed * 3.6 > 150 && !lastSpeedAch.current) { lastSpeedAch.current = true; st.unlock('speed') }
-    updateEngine(car.speed, c.throttle, car.boosting, st.started)
+    updateEngine(car.speed, c.throttle, car.boosting, !locked)
     setMusic(Math.min(1, Math.abs(car.speed) / 45 + (car.boosting ? .3 : 0)), live.hour < 6 || live.hour > 19.5 ? 1 : 0)
 
     const g = group.current, bl = blob.current

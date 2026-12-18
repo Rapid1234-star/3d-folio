@@ -6,7 +6,7 @@ import { G, glow, toon } from './materials'
 import { car } from './carPhysics'
 import { CarModel } from './Car'
 import { GHOST_STRIDE, ghost, updateLift, updateRace } from './raceControl'
-import { useStore } from '../store'
+import { currentUi, useStore } from '../store'
 import { sfx } from '../audio'
 import { Label } from './props'
 import { Skyline } from './Skyline'
@@ -110,6 +110,7 @@ function RaceController() {
   const padState = useRef(BOOST_PADS.map(() => false))
   useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.05)
+    if (currentUi().simFrozen) return
     const lift = deck.current!
     lift.visible = updateLift(dt)
     if (lift.visible) {

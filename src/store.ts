@@ -1,3 +1,5 @@
+import { createDwell } from './game/dwell'
+import { deriveUiState } from './ui/uiState'
 import { create } from 'zustand'
 import { SECTION_ORDER, type SectionId } from './game/config'
 import { defaults, loadProgress, RESET_NOTICE, resetProgress, saveProgress, type Progress } from './persistence/progress'
@@ -48,6 +50,9 @@ interface State extends Progress {
   bestLap: number | null
   started: boolean
   mode: 'hub' | 'circuit'
+  kiosk: SectionId | null
+  expanded: boolean
+  openKiosk: (id: SectionId | null) => void
   overlay: SectionId | null
   garage: boolean
   achievementsOpen: boolean
@@ -91,6 +96,9 @@ export const useStore = create<State>((set, get) => {
     ...withAliases(loaded.progress),
     started: false,
     mode: 'hub',
+    kiosk: null,
+    expanded: false,
+    openKiosk: kiosk => set({ kiosk }),
     overlay: null,
     garage: false,
     achievementsOpen: false,
@@ -121,10 +129,10 @@ export const useStore = create<State>((set, get) => {
       save()
       return true
     },
-    openOverlay: (id) => set(id ? { overlay: id, garage: false, achievementsOpen: false, fastNav: false } : { overlay: null }),
-    setGarage: (v) => set(v ? { garage: true, overlay: null, fastNav: false, achievementsOpen: false } : { garage: false }),
-    setAchievementsOpen: (v) => set(v ? { achievementsOpen: true, garage: false, overlay: null, fastNav: false } : { achievementsOpen: false }),
-    setFastNav: (v) => set(v ? { fastNav: true, overlay: null, garage: false, achievementsOpen: false } : { fastNav: false }),
+    openOverlay: (id) => set(id ? { overlay: id, expanded: true, garage: false, achievementsOpen: false, fastNav: false } : { overlay: null, expanded: false }),
+    setGarage: (v) => set(v ? { garage: true, overlay: null, expanded: false, fastNav: false, achievementsOpen: false } : { garage: false }),
+    setAchievementsOpen: (v) => set(v ? { achievementsOpen: true, garage: false, overlay: null, expanded: false, fastNav: false } : { achievementsOpen: false }),
+    setFastNav: (v) => set(v ? { fastNav: true, overlay: null, expanded: false, garage: false, achievementsOpen: false } : { fastNav: false }),
     setCustom: (c) => { set({ custom: { ...get().custom, ...c } }); save() },
     setQuality: (q) => { set({ quality: q, qualityTier: q, qualityMode: 'manual' }); save() },
     setQualityMode: (qualityMode) => { set({ qualityMode }); save() },
@@ -152,7 +160,6 @@ export const useStore = create<State>((set, get) => {
     toast: (text, kind = 'info') => {
       const id = toastId++
       set({ toasts: [...get().toasts, { id, text, kind }] })
-      setTimeout(() => set({ toasts: get().toasts.filter((t) => t.id !== id) }), 3600)
     },
     setMode: (m) => set({ mode: m }),
     setRace: (r) => set({ race: { ...get().race, ...r } }),
@@ -176,6 +183,8 @@ export const useStore = create<State>((set, get) => {
     resetProgress: () => {
       const { custom, qualityMode, qualityTier, muted } = get()
       loaded.notice = false
+      Object.assign(live.pad, createDwell())
+      set({ kiosk: null })
       resetProgress()
       set({ ...withAliases({ ...defaults(), custom, qualityMode, qualityTier, muted }), celebrate: false, toasts: [] })
     },
@@ -184,6 +193,9 @@ export const useStore = create<State>((set, get) => {
 
 /** Mutable per-frame data. Never triggers React renders; UI polls it. */
 export const live = {
+  pad: createDwell(),
+  pin: { x: 0, y: 0, visible: false },
+  cine: false,
   speed: 0,
   meter: 1, // Reusable turbo readiness, 0 (cooling) to 1 (ready).
   boosting: false,
@@ -200,3 +212,5 @@ export const live = {
   respawnFlash: 0,
   ringCount: 0,
 }
+
+export const currentUi = (state = useStore.getState()) => deriveUiState(state, live)

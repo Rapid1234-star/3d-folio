@@ -1,12 +1,25 @@
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { car } from './carPhysics'
-import { useStore } from '../store'
-import { ISLANDS } from './config'
+import { currentUi, live, useStore } from '../store'
+import { ISLANDS, type SectionId } from './config'
+
+// Existing landmark centres in district-local space (see Islands.buildDistrict).
+const offsets: Record<SectionId, [number, number]> = {
+  projects: [-16, -9], skills: [-16, -10], about: [0, -6], contact: [-5, -11],
+  education: [0, -12], experience: [0, -13], resume: [0, -13], secret: [0, -10],
+}
+const anchor = new THREE.Vector3()
+function building(id: SectionId) {
+  const a = ISLANDS[id], yaw = Math.atan2(-a.x, -a.z)
+  const [x, z] = offsets[id]
+  return anchor.set(a.x + x * Math.cos(yaw) + z * Math.sin(yaw), a.y + 6,
+    a.z + z * Math.cos(yaw) - x * Math.sin(yaw))
+}
 
 /** Scripted camera moves (beacon celebration, secret island reveal). */
-export const cine = { active: false, pos: new THREE.Vector3(), look: new THREE.Vector3(), k: 1.6 }
+export const cine = { get active() { return live.cine }, set active(v: boolean) { live.cine = v }, pos: new THREE.Vector3(), look: new THREE.Vector3(), k: 1.6 }
 
 const snap = { v: false }
 /** Jump the camera straight behind the car (after teleports). */
@@ -21,14 +34,19 @@ export function CameraRig() {
   const pos = useRef(new THREE.Vector3(0, 12, 50))
   const lookAt = useRef(new THREE.Vector3())
   const intro = useRef(0)
+  const shift = useRef(0)
+  const sheet = useMemo(() => matchMedia('(pointer: coarse), (max-height: 560px), (max-width: 760px)'), [])
+  const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)'), [])
 
-  useFrame((_, rawDt) => {
+  useFrame(({ size }, rawDt) => {
     const dt = Math.min(rawDt, 0.05)
     const st = useStore.getState()
     const cam = camera as THREE.PerspectiveCamera
     let targetFov = 62
 
-    if (!st.started) {
+    const ui = currentUi(st)
+    if (ui.simFrozen && ui.mode !== 'ready') return
+    if (ui.mode === 'ready') {
       // slow orbit around the hub behind the start screen
       intro.current += dt * 0.12
       const hub = ISLANDS.hub
@@ -36,7 +54,7 @@ export function CameraRig() {
       look.set(hub.x, 8, hub.z)
       pos.current.lerp(tmp, 1 - Math.exp(-2 * dt))
       lookAt.current.lerp(look, 1 - Math.exp(-3 * dt))
-    } else if (cine.active) {
+    } else if (ui.cameraScripted) {
       pos.current.lerp(cine.pos, 1 - Math.exp(-cine.k * dt))
       lookAt.current.lerp(cine.look, 1 - Math.exp(-cine.k * 1.4 * dt))
       targetFov = 56
@@ -55,6 +73,9 @@ export function CameraRig() {
       tmp.set(car.x - Math.sin(ang.current) * dist, car.y + hgt, car.z - Math.cos(ang.current) * dist)
       pos.current.lerp(tmp, 1 - Math.exp(-7 * dt))
       look.set(car.x + Math.sin(ang.current) * 6, car.y + 1.6, car.z + Math.cos(ang.current) * 6)
+      if (st.kiosk) {
+        look.lerp(building(st.kiosk), .09 / (1 + sp * .2))
+      }
       lookAt.current.lerp(look, 1 - Math.exp(-10 * dt))
       if (snap.v) {
         snap.v = false
@@ -72,7 +93,23 @@ export function CameraRig() {
     }
     camera.lookAt(lookAt.current)
     cam.fov += (targetFov - cam.fov) * (1 - Math.exp(-4 * dt))
-    cam.updateProjectionMatrix()
+    // Frame the vehicle above the bottom sheet without changing the driver's heading.
+    const offset = st.kiosk && sheet.matches ? .245 : 0
+    shift.current = reduced.matches ? offset : THREE.MathUtils.damp(shift.current, offset, 14, dt)
+    if (shift.current > .001) {
+      cam.setViewOffset(size.width, size.height, 0, size.height * shift.current, size.width, size.height)
+    } else if (cam.view?.enabled) cam.clearViewOffset()
+    else cam.updateProjectionMatrix()
+    live.pin.visible = false
+    if (st.kiosk) {
+      cam.updateMatrixWorld()
+      tmp.copy(anchor)
+      if (!offsets[st.kiosk][0]) tmp.y += 2
+      tmp.project(cam)
+      live.pin.visible = Math.max(Math.abs(tmp.x), Math.abs(tmp.y), Math.abs(tmp.z)) < 1
+      live.pin.x = (1 + tmp.x) / 2
+      live.pin.y = (1 - tmp.y) / 2
+    }
   })
   return null
 }

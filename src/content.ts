@@ -153,12 +153,12 @@ export const SECTIONS: Record<SectionId, Section> = {
 }
 
 export const LORE_INTRO = [
-  'Explore my portfolio by car. Drive onto each delivery pad to light a district and open its story.',
+  'Explore my portfolio by car. Stay on each delivery pad for two seconds to light a district and open its story.',
   'Light all seven districts in Lantern Valley to unlock the Sky Lift and race above the clouds.',
 ]
 
 export const HUB_LINES = [
   'I’m Juno. Welcome to Lantern Valley! Follow the roads to seven districts.',
-  'Drive onto a delivery pad to leave a spark and open a portfolio section.',
+  'Stay on a delivery pad for two seconds to leave a spark and open a portfolio section.',
   'Light all seven to wake the Dawn Beacon and open the Sky Lift.',
 ]

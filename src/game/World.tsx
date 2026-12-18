@@ -9,7 +9,8 @@ import { car, placeCar, respawnCar } from './carPhysics'
 import { Label } from './props'
 import { BRIDGES, JUMP, PADS, RAMPS, allDelivered, jumpRings, registerWorld, secretOpen, type Pad } from './worldData'
 import { cine } from './CameraRig'
-import { live, useStore } from '../store'
+import { stepDwell } from './dwell'
+import { currentUi, live, useStore } from '../store'
 import { sfx } from '../audio'
 import { startRace } from './raceControl'
 import { Terrain } from './Terrain'
@@ -17,6 +18,7 @@ import { PlazaLetters } from './PlazaLetters'
 import { EDGE, LAKE, smooth, terrainHeight } from './terrainData'
 
 const lift = PADS.find(p => p.kind === 'race')!
+const publicPads = PADS.filter(p => p.id !== 'secret')
 
 // ───────── beams (Dynamax-style light pillars) ─────────
 const beamVert = /* glsl */ `
@@ -30,33 +32,40 @@ void main(){
   float stripes = 0.5 + 0.5 * sin(vUv.x * 62.8 * 2.0 + uTime * 1.6 - h * 18.0);
   float fine = 0.5 + 0.5 * sin(h * 90.0 - uTime * 7.0 + vUv.x * 30.0);
   float fade = (1.0 - smoothstep(0.35, 1.0, h)) * smoothstep(0.0, 0.03, h);
-  float nearFade = smoothstep(18.0, 43.0, 1.0 / gl_FragCoord.w);
-  float a = (0.25 + 0.5 * stripes + 0.25 * fine) * fade * uAlpha * uBoot * nearFade;
-  gl_FragColor = vec4(uColor * (1.4 + stripes * 1.2), a);
+  float a = (0.25 + 0.5 * stripes + 0.25 * fine) * fade * uAlpha * uBoot;
+  gl_FragColor = vec4(min(uColor + vec3(.08 * stripes), vec3(1.)), a);
+  #include <colorspace_fragment>
 }`
 
-function BeamMat({ color, alpha = 0.8, boot }: { color: string; alpha?: number; boot: { value: number } }) {
+function BeamMat({ color, alpha = .45, boot, pad }: { color: string; alpha?: number; boot: { value: number }; pad?: Pad }) {
   const u = useMemo(() => ({ uTime: { value: 0 }, uBoot: { value: boot.value }, uAlpha: { value: alpha }, uColor: { value: new THREE.Color(color) } }), [color, alpha]) // eslint-disable-line react-hooks/exhaustive-deps
   const ref = useRef<THREE.ShaderMaterial>(null)
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera }) => {
     const m = ref.current
-    if (!m) return
+    if (!m || useStore.getState().mode !== 'hub') return
     m.uniforms.uTime.value = clock.elapsedTime
-    m.uniforms.uBoot.value = boot.value
+    const d = Math.hypot(car.x - (pad?.x ?? 0), car.z - (pad?.z ?? 0))
+    const radius = pad?.r ?? 9
+    const range = Math.hypot(camera.position.x - (pad?.x ?? 0), camera.position.z - (pad?.z ?? 0))
+    m.uniforms.uBoot.value = boot.value * smooth(radius, radius + 8, d) * smooth(6, 25, range)
+    m.visible = m.uniforms.uBoot.value > .001
   })
-  return <shaderMaterial ref={ref} vertexShader={beamVert} fragmentShader={beamFrag} uniforms={u} transparent depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} toneMapped={false} fog={false} />
+  return <shaderMaterial ref={ref} vertexShader={beamVert} fragmentShader={beamFrag} uniforms={u} transparent depthWrite={false} toneMapped={false} fog={false} />
 }
 
 function IslandBeam({ pad }: { pad: Pad }) {
   const visited = useStore((s) => !!pad.section && s.visited.includes(pad.section))
-  const boot = useMemo(() => ({ value: 0 }), [])
-  useEffect(() => { gsap.to(boot, { value: visited ? 1 : 0, duration: 1.6, ease: 'power2.out' }) }, [visited, boot])
+  const boot = useRef({ value: visited ? 0 : 1 }).current
+  useEffect(() => {
+    const tween = gsap.to(boot, { value: visited ? 0 : 1, duration: .8 })
+    return () => { tween.kill() }
+  }, [visited, boot])
   const col = ISLANDS[pad.island].accent
   return (
     <group position={[pad.x, pad.y, pad.z]}>
-      <mesh position={[0, 70, 0]}>
-        <cylinderGeometry args={[2.6, 4.2, 140, 20, 1, true]} />
-        <BeamMat color={col} alpha={0.85} boot={boot} />
+      <mesh name={`beam:${pad.id}`} position={[0, 70, 0]}>
+        <cylinderGeometry args={[1.2, 1.7, 140, 20, 1, true]} />
+        <BeamMat color={col} boot={boot} pad={pad} />
       </mesh>
     </group>
   )
@@ -71,15 +80,18 @@ function BigBeam() {
     gsap.to(boot, { value: lit ? 1 : 0, duration: first.current ? 0 : 3.2, delay: first.current ? 0 : 1.2, ease: 'power2.inOut' })
     first.current = false
   }, [lit, boot])
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera }) => {
+    if (useStore.getState().mode !== 'hub') return
     const t = clock.elapsedTime
+    const fade = boot.value * smooth(9, 17, Math.hypot(car.x, car.z)) * smooth(6, 25, Math.hypot(camera.position.x, camera.position.z))
     rings.current.forEach((r, i) => {
       if (!r) return
+      r.visible = fade > .001
       const k = (t * 0.22 + i / 7) % 1
       r.position.y = 20 + k * 260
       r.scale.setScalar((9 + k * 6) * boot.value)
       r.rotation.z = t * 0.4 + i
-      ;(r.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.9 * boot.value
+      ;(r.material as THREE.MeshBasicMaterial).opacity = (1 - k) * .9 * fade
     })
   })
   return (
@@ -105,14 +117,15 @@ function BigBeam() {
 /** Plays the beacon cinematic once the last overlay closes. */
 function Celebration() {
   const pending = useStore((s) => s.celebrate)
-  const overlay = useStore((s) => s.overlay)
   const elapsed = useRef(0)
   const confetti = useRef<THREE.InstancedMesh>(null)
   const obj = useMemo(() => new THREE.Object3D(), [])
   useFrame((_, dt) => {
     const mesh = confetti.current!
     const st = useStore.getState()
-    if (pending && overlay === null && !cine.active && st.mode === 'hub') {
+    const ui = currentUi(st)
+    if (ui.simFrozen) return
+    if (pending && ui.mode === 'playing' && st.mode === 'hub') {
       st.setCelebrate(false)
       st.toast('Dawn Beacon lit! Sky Lift and Starlit Observatory unlocked.')
       sfx.beacon()
@@ -179,6 +192,7 @@ function Rings() {
   const count = useRef(0)
   const wasGrounded = useRef(true)
   useFrame(({ clock }) => {
+    if (useStore.getState().mode !== 'hub' || currentUi().simFrozen) return
     if (car.grounded && !wasGrounded.current) {
       got.current = defs.map(() => false)
       count.current = 0
@@ -221,40 +235,70 @@ function Rings() {
 }
 
 // ───────── delivery pads ─────────
+const check = new THREE.Shape()
+check.moveTo(-.69, .02)
+check.lineTo(-.48, .29)
+check.lineTo(-.17, -.02)
+check.lineTo(.48, .61)
+check.lineTo(.72, .35)
+check.lineTo(-.17, -.54)
+check.closePath()
+
 function PadMesh({ pad }: { pad: Pad }) {
   const ring = useRef<THREE.Mesh>(null)
-  const caption = useRef<THREE.Group>(null)
+  const stamp = useRef<THREE.Group>(null)
+  const arc = useRef<THREE.Mesh>(null)
   const done = useStore((s) => (pad.section ? s.visited.includes(pad.section) : false))
+  const reading = useStore(s => s.kiosk === pad.section)
   const ready = useStore(s => pad.kind === 'race' && SECTION_ORDER.every(k => s.visited.includes(k)))
   const color = pad.kind === 'garage' ? '#ff6f61' : pad.kind === 'race' ? (ready ? '#2bb7b3' : '#ffba55') : done ? '#ffd166' : ISLANDS[pad.island].accent
-  useFrame(({ clock }) => {
-    if (caption.current) caption.current.visible = Math.hypot(car.x - pad.x, car.z - pad.z) > pad.r + 3
+  useFrame(({ clock, camera }) => {
+    if (useStore.getState().mode !== 'hub') return
+    const progress = live.pad.id === pad.id && !live.pad.latched ? live.pad.charge : 0
+    if (stamp.current) {
+      stamp.current.visible = !progress
+      stamp.current.rotation.y = Math.atan2(camera.position.x - pad.x, camera.position.z - pad.z)
+    }
+    if (arc.current) {
+      arc.current.visible = progress > 0
+      arc.current.geometry.setDrawRange(0, Math.ceil(progress * 96) * 6)
+    }
     if (ring.current) {
-      const r = pad.r * (1 + Math.sin(clock.elapsedTime * 3) * .025)
+      const r = pad.r * (done && !progress ? .66 : 1 + Math.sin(clock.elapsedTime * 3) * .025)
       ring.current.scale.set(r, r, 1)
     }
   })
   return (
     <group position={[pad.x, pad.y + 0.12, pad.z]}>
-      <mesh geometry={G.cyl12} material={glow(color, 0.55, 0.35)} scale={[pad.r, 0.05, pad.r]} />
+      {!done && <mesh geometry={G.cyl12} material={glow(color, 0.55, 0.35)} scale={[pad.r, 0.05, pad.r]} />}
+      {done && <group ref={stamp}>
+        <group rotation-x={-Math.PI / 2} position={[pad.r * .63, .16, pad.r * .2]}>
+          <mesh material={glow(color, 1.24)}><circleGeometry args={[.88, 28]} /></mesh>
+          <mesh position-z={.012} material={glow('#392744', 1)}><shapeGeometry args={[check]} /></mesh>
+        </group>
+      </group>}
+      <mesh ref={arc} rotation-x={-Math.PI / 2} position-y={.09}>
+        <ringGeometry args={[pad.r - .72, pad.r - .22, 96, 1, Math.PI / 2]} />
+        <meshBasicMaterial color="#fff9cd" toneMapped={false} />
+      </mesh>
       <mesh ref={ring} material={glow(color, 1.24)} rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[1, .037, 6, 44]} />
       </mesh>
-      {pad.kind === 'section' && <group ref={caption}><Label p={[0, 6, 0]} text={pad.label} sub={done ? 'Open again' : 'Deliver spark'} c={color} /></group>}
-      {pad.kind === 'race' && <Label p={[0, 8, 0]} width={8} text={pad.label} sub={ready ? 'Skyline Circuit' : 'Light all districts'} c={color} />}
+      {pad.kind === 'section' && !reading && <Label p={[0, 5, 0]} text={done ? `✓ ${pad.label}` : pad.label} sub={done ? 'Open again' : 'Stay 2s to deliver'} c={color} />}
+      {pad.kind === 'race' && <Label p={[0, 20, 0]} width={8} text={pad.label} sub={ready ? 'Skyline Circuit' : 'Light all districts'} c={color} />}
       {pad.kind === 'garage' && <Label p={[0, 5, 0]} text={pad.label} sub="Customise car" c={color} />}
     </group>
   )
 }
 
 function PadSystem() {
-  const inside = useRef<Record<string, boolean>>({})
   const ride = useRef<{ t: number; h: number; x: number; z: number } | null>(null)
   const deck = useRef<THREE.Group>(null)
   const unlocked = useStore(s => SECTION_ORDER.every(id => s.visited.includes(id)))
   useFrame((_, dt) => {
     const st = useStore.getState()
-    if (!st.started || st.mode !== 'hub') return
+    const ui = currentUi(st)
+    if (ui.simFrozen || st.mode !== 'hub') return
     const ascent = ride.current
     if (ascent) {
       ascent.t += Math.min(.06, dt)
@@ -281,32 +325,28 @@ function PadSystem() {
       }
       return
     }
-    if (cine.active || live.countdown > 0 || st.overlay || st.fastNav || st.garage || st.achievementsOpen) return
+    if (ui.inputLocked) return
     if ((Math.hypot(car.x - LAKE.x, car.z - LAKE.z) < 82 && car.y < LAKE.y - .7) ||
         Math.max(Math.abs(car.x), Math.abs(car.z)) >= EDGE - 16) {
       respawnCar()
       return
     }
-    for (const pad of PADS) {
-      if (pad.id === 'secret' && !secretOpen()) continue
-      const d = Math.hypot(car.x - pad.x, car.z - pad.z)
-      const on = d < pad.r && car.grounded && Math.abs(car.y - pad.y) < 2.5
-      if (on && !inside.current[pad.id]) {
-        inside.current[pad.id] = true
-        if (pad.kind !== 'race') trigger(pad)
-        else if (!allDelivered()) st.toast(`Light all ${SECTION_ORDER.length} districts to unlock the Sky Lift.`)
-        else {
-          ride.current = { t: 0, h: car.h, x: car.x, z: car.z }
-          live.countdown = 3.9
-          cine.active = true
-          cine.k = 9
-          cine.pos.set(car.x - Math.sin(car.h) * 12, 6, car.z - Math.cos(car.h) * 12)
-          cine.look.set(car.x, 1, car.z)
-          sfx.beacon()
-        }
-      } else if (d > pad.r + 4) {
-        inside.current[pad.id] = false
-      }
+    const before = Math.floor(live.pad.charge * 8)
+    const event = stepDwell(live.pad, unlocked ? PADS : publicPads, car, Math.min(dt, .1), ui.simFrozen, st.kiosk)
+    const tick = Math.floor(live.pad.charge * 8)
+    if (tick > before && tick < 8) sfx.charge(tick)
+    if (!event) return
+    if (event === 'close') st.openKiosk(null)
+    else if (event.kind !== 'race') trigger(event)
+    else if (!allDelivered()) st.toast(`Light all ${SECTION_ORDER.length} districts to unlock the Sky Lift.`)
+    else {
+      ride.current = { t: 0, h: car.h, x: car.x, z: car.z }
+      live.countdown = 3.9
+      cine.active = true
+      cine.k = 9
+      cine.pos.set(car.x - Math.sin(car.h) * 12, 6, car.z - Math.cos(car.h) * 12)
+      cine.look.set(car.x, 1, car.z)
+      sfx.beacon()
     }
   })
   return <group position={[lift.x, lift.y, lift.z]}>
@@ -327,7 +367,7 @@ function trigger(pad: Pad) {
   if (pad.kind === 'garage') { st.setGarage(true); return }
   if (!pad.section) return
   const first = st.deliver(pad.section)
-  st.openOverlay(pad.section)
+  st.openKiosk(pad.section)
   if (pad.section === 'secret') {
     if (first || !st.achievements.includes('secret')) st.unlock('secret')
     return
@@ -375,6 +415,7 @@ function Sparks() {
     const st = useStore.getState()
     if (st.mode !== 'hub') return
     const open = secretOpen()
+    const collectable = !currentUi(st).inputLocked
     for (let i = 0; i < list.length; i++) {
       const s = list[i]
       const hidden = collected.current.has(s.id) || (s.secret && !open)
@@ -385,7 +426,7 @@ function Sparks() {
         dummy.position.set(s.x, s.y + Math.sin(t * 2 + i) * 0.3, s.z)
         dummy.rotation.set(0, t * 1.6 + i, 0)
         dummy.scale.set(0.55, 0.9, 0.55)
-        if (st.started && Math.abs(car.x - s.x) < 3.4 && Math.abs(car.z - s.z) < 3.4 && Math.abs(car.y - (s.y - 1.6)) < 4) {
+        if (collectable && Math.abs(car.x - s.x) < 3.4 && Math.abs(car.z - s.z) < 3.4 && Math.abs(car.y - (s.y - 1.6)) < 4) {
           st.collect(s.id)
           sfx.collect()
         }
@@ -419,7 +460,7 @@ export function World() {
       {RAMPS.map((r) => <RampMesh key={r.id} r={r} />)}
       <Rings />
       {PADS.filter(p => open || p.id !== 'secret').map((p) => <PadMesh key={p.id} pad={p} />)}
-      {PADS.filter((p) => p.kind === 'section' && p.id !== 'secret').map((p) => <IslandBeam key={p.id} pad={p} />)}
+      {PADS.filter(p => p.kind === 'section' && (open || p.id !== 'secret')).map(p => <IslandBeam key={p.id} pad={p} />)}
       <BigBeam />
       <Sparks />
       <PadSystem />

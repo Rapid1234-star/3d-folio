@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
+import { Kiosk } from './ui/Kiosk'
 import { HUD } from './ui/HUD'
 import { Achievements, FastNav, Garage, RaceResults, SectionOverlay, StartScreen } from './ui/Panels'
 import { TouchControls } from './ui/TouchControls'
@@ -28,6 +29,7 @@ export default function App() {
         <Scene />
       </Suspense>
       <HUD />
+      <Kiosk />
       <TouchControls />
       <SectionOverlay />
       <Garage />

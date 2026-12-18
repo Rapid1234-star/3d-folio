@@ -307,7 +307,7 @@ function PlazaMotion() {
         m.jewel('!#ffdb70', [0, 0, 0], [2.12, 3.11, 2.12])
         for (const s of [-1, 1])
           m.shape(
-            new T.TorusGeometry(4, 0.13, 6, 36),
+            new T.TorusGeometry(3.25, 0.13, 6, 36),
             s < 0 ? '!#6cfad8' : brass,
             [0, 0, 0],
             [1, 1, 1],

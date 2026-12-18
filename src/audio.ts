@@ -101,6 +101,7 @@ function noise(dur: number, vol: number, freq: number, when = 0) {
 }
 
 export const sfx = {
+  charge(step: number) { tone(330 * 2 ** (step / 8), .095, 'sine', .09) },
   collect() { tone(880, 0.12, 'triangle', 0.18); tone(1320, 0.18, 'triangle', 0.14, 0.07) },
   deliver() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, 'triangle', 0.2, i * 0.09)) },
   turbo() { noise(0.7, 0.25, 500); tone(160, 0.5, 'sawtooth', 0.08, 0, undefined, 520) },
