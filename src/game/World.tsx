@@ -129,6 +129,7 @@ function Celebration() {
       st.setCelebrate(false)
       st.toast('Dawn Beacon lit! Sky Lift and Starlit Observatory unlocked.')
       sfx.beacon()
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
       cine.active = true
       live.countdown = 6.5
       cine.k = 2.4
@@ -300,6 +301,11 @@ function PadSystem() {
     const ui = currentUi(st)
     if (ui.simFrozen || st.mode !== 'hub') return
     const ascent = ride.current
+    if (ascent && !allDelivered()) {
+      ride.current = null
+      deck.current!.position.y = 0
+      return
+    }
     if (ascent) {
       ascent.t += Math.min(.06, dt)
       const t = ascent.t
@@ -339,6 +345,7 @@ function PadSystem() {
     if (event === 'close') st.openKiosk(null)
     else if (event.kind !== 'race') trigger(event)
     else if (!allDelivered()) st.toast(`Light all ${SECTION_ORDER.length} districts to unlock the Sky Lift.`)
+    else if (matchMedia('(prefers-reduced-motion: reduce)').matches) startRace()
     else {
       ride.current = { t: 0, h: car.h, x: car.x, z: car.z }
       live.countdown = 3.9

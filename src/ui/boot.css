@@ -1,0 +1,40 @@
+.valley {
+  position: fixed; inset: 0;
+  clip-path: circle(min(28vw, 43vh) at 73% 50%);
+  transition: clip-path .72s cubic-bezier(.25,.8,.25,1);
+}
+.valley.entered { clip-path: circle(130% at 73% 50%); }
+main.start { background: linear-gradient(100deg,#261930 2%,#39254680 40%,transparent 70%); }
+.milestone {
+  display: flex; gap: 12px; align-items: center; margin-top: 16px;
+  color: var(--gold); font-size: 13px; font-weight: bold; font-variant-numeric: tabular-nums;
+}
+.milestone progress { flex: 1; min-width: 48px; height: 8px; accent-color: var(--gold); }
+.start :disabled { opacity: .65; cursor: wait; }
+fieldset.start-row { border: none; padding: 0; margin-inline: 0; min-width: 0; }
+.card .sel { margin-top: 20px; font-weight: bold; font-size: 15px; }
+.card .sel select { color: var(--ink); border-color: #39254655; }
+.notice {
+  position: fixed; inset: 0; z-index: 80; background: radial-gradient(ellipse at top,#634671,#261930);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: var(--top) var(--right) var(--bottom) var(--left);
+}
+.notice h1 { margin-bottom: 0; font-family: var(--font-h); }
+.notice > p { color: var(--peach); }
+.notice dialog { text-align: left; }
+@media (max-height: 560px) and (orientation: landscape) {
+  main.start .start-card { width: min(430px, 70vw); margin-left: 0; padding: 15px 20px; }
+  main.start h1 { font-size: 40px; }
+  main.start .lore { display: none; }
+  main.start .cta { float: none; width: 100%; margin: 10px 0 4px; }
+  main.start .start-row { margin: 12px 0 0; gap: 4px; }
+  main.start .ghost { padding: 5px 8px; font-size: 12px; }
+  main.start .milestone { margin-top: 6px; }
+  .mobile .racehud { gap: 10px; padding: 4px 8px; }
+  .mobile .racehud b { font-size: 16px; }
+  .mobile.racing .bottom-left { top: calc(var(--top) + 66px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .valley, .valley.entered { clip-path: none; transition: opacity .25s; }
+  .valley:not(.entered) { opacity: .58; }
+}

@@ -57,6 +57,10 @@ function Clock() {
   return <span className="chip small" title="T changes time of day · Y toggles rain"><Icon name={wet ? 'rain' : night ? 'moon' : 'sun'} size={18} />{String(h).padStart(2, '0')}:{String(m).padStart(2, '0')}</span>
 }
 
+function PauseTool() {
+  return <Tool icon="pause" label="Pause" action={() => useStore.setState({ paused: true })} />
+}
+
 function RaceHud() {
   const race = useStore((s) => s.race)
   const ms = useLive(() => live.raceMs, 50)
@@ -72,6 +76,7 @@ function RaceHud() {
         <div><small>BEST</small><b>{bestLap ? fmt(bestLap) : '--'}</b></div>
         <div><small>CP</small><b>{race.cp}/{CHECKPOINTS.length}</b></div>
         <button className="ghost" onClick={() => exitRace()}>Exit</button>
+        <PauseTool />
       </div>
       {race.phase === 'countdown' && cd > 0 && <div className="countdown" key={cd}>{cd}</div>}
       {race.phase === 'running' && ms < 900 && <div className="countdown go">GO!</div>}
@@ -149,6 +154,7 @@ export function HUD() {
             <Tool icon="trophy" label="Achievements" action={() => setAch(true)} />
             <Tool icon={muted ? 'muted' : 'sound'} label={muted ? 'Unmute sound' : 'Mute sound'} action={() => { toggleMute(); setMuted(!muted) }} />
             <Tool icon="graphics" label={`Graphics: ${quality}`} action={cycle} />
+            <PauseTool />
           </div>
         </div>
       )}

@@ -21,6 +21,7 @@ export interface Progress {
   custom: Customization
   qualityMode: 'auto' | 'manual'
   qualityTier: Quality
+  manualTier: Quality
   muted: boolean
   records: typeof stamp & { best: number[]; bestLap: number | null }
   bestAir: number
@@ -33,7 +34,7 @@ export function defaults(): Progress {
   return {
     visited: [], sparks: 0, collected: [], achievements: [],
     custom: { body: '#ff6f61', accent: '#ffd166', wheels: 'classic', decal: 'stripe' },
-    qualityMode: 'auto', qualityTier: coarse ? 'low' : 'medium', muted: false,
+    qualityMode: 'auto', qualityTier: coarse ? 'low' : 'medium', manualTier: coarse ? 'low' : 'medium', muted: false,
     records: { ...stamp, best: [], bestLap: null },
     bestAir: 0, driftTime: 0, seenIntro: false,
   }
@@ -105,6 +106,7 @@ function decode(raw: string, legacy: boolean) {
   p.muted = data.muted === true
   p.seenIntro = data.seenIntro === true
   if (tier(data.qualityTier)) p.qualityTier = data.qualityTier
+  p.manualTier = tier(data.manualTier) ? data.manualTier : p.qualityTier
   if (data.qualityMode === 'manual') p.qualityMode = 'manual'
   if (fields(data.custom)) {
     const { body, accent, wheels, decal } = data.custom

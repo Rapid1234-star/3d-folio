@@ -21,7 +21,7 @@ async function launch(mobile = false) {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   await page.addInitScript(() => performance.setResourceTimingBufferSize(3000))
   await page.goto(process.env.PERF_URL || 'http://127.0.0.1:5173/')
-  await page.waitForFunction(() => window.__sc && window.__perf?.fps, null, { timeout: 90000 })
+  await page.waitForFunction(() => window.__sc?.store.getState().boot === 'ready' && window.__perf?.fps, null, { timeout: 90000 })
   await page.evaluate(async mobile => {
     const paths = new Map(performance.getEntriesByType('resource').map(e => [new URL(e.name).pathname, e.name]))
     const [{ PADS }, { placeCar }, { snapCamera }, { currentUi }] = await Promise.all([

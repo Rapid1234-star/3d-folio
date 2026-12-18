@@ -52,9 +52,8 @@ async function setup(tier) {
     if (!modules.has(src)) throw Error(`Scene did not load ${src}`)
     return import(modules.get(src))
   }))
-  // Pin the requested tier even on builds whose automatic monitor ignores manual picks.
-  useStore.setState({ muted: true, qualityMode: 'manual', quality: tier, qualityTier: tier, setQuality() {} })
-  useStore.getState().start()
+  useStore.setState({ muted: true })
+  useStore.getState().setQuality(tier)
   camera.snapCamera()
   window.route = { useStore, live, world, physics, camera, circuit, race, terrain, tier }
 }
@@ -148,10 +147,13 @@ async function run(browser, mobile) {
   const renderer = await page.evaluate(() => window.__perf.renderer)
   console.log(tier, renderer)
   if (!renderer || /swiftshader|llvmpipe|software|basic render|unavailable/i.test(renderer)) throw Error('Hardware GPU required')
+  await page.evaluate(tier => window.__sc.store.getState().setQuality(tier), tier)
   await page.reload()
   await ready()
   const warmRenderMs = await page.evaluate(() => Math.round(performance.now()))
+  const benchmarkMs = await page.evaluate(() => window.__sc.store.getState().benchmarkMs)
   await page.evaluate(setup, tier)
+  await page.locator('.start button.cta').click()
   const shots = []
   const measure = async (name, duration) => {
     const result = await page.evaluate(sample, { name, duration, settle: quick ? 400 : 1500 })
@@ -162,6 +164,7 @@ async function run(browser, mobile) {
     shots.push(await measure(name, quick ? 900 : 4000))
   }
   const failures = []
+  if (!mobile && stage >= 2 && benchmarkMs > 1500) failures.push('benchmark >1.5s')
   if (!mobile && stage >= 2 && warmRenderMs > 6000) failures.push('warm interactive >6s')
   let endurance
   if (soak) {
@@ -211,7 +214,7 @@ async function run(browser, mobile) {
     }
   }
   const summary = `${tier} p50/p5 ${totals.p50}/${totals.p5} FPS, ${totals.drawCalls} calls, ${totals.triangles} tris, ${totals.geometries} geometries, ${totals.textures} textures, ${(totals.heapBytes / 1048576).toFixed(1)} MiB heap`
-  return { summary, tier, viewport, dpr, cpuThrottle: mobile ? 4 : 1, renderer, warmRenderMs, totals, segments, endurance, limits, failures }
+  return { summary, tier, viewport, dpr, cpuThrottle: mobile ? 4 : 1, renderer, warmRenderMs, benchmarkMs, totals, segments, endurance, limits, failures }
 }
 
 const browser = await chromium.launch({

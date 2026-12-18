@@ -96,7 +96,7 @@ export function Car() {
   const group = useRef<T.Group>(null)
   const blob = useRef<T.Group>(null)
   const custom = useStore((s) => s.custom)
-  const lastSpeedAch = useRef(false)
+  const started = useStore(s => s.started)
 
   useEffect(() => {
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sc = { car, live, store: useStore, respawnCar, scene }
@@ -136,7 +136,7 @@ export function Car() {
     live.airTime = car.grounded ? 0 : car.airTime
     live.car.x = car.x; live.car.z = car.z; live.car.h = car.h
     live.respawnFlash = Math.max(0, live.respawnFlash - dt * 1.6)
-    if (car.speed * 3.6 > 150 && !lastSpeedAch.current) { lastSpeedAch.current = true; st.unlock('speed') }
+    if (car.speed * 3.6 > 150) st.unlock('speed')
     updateEngine(car.speed, c.throttle, car.boosting, !locked)
     setMusic(Math.min(1, Math.abs(car.speed) / 45 + (car.boosting ? .3 : 0)), live.hour < 6 || live.hour > 19.5 ? 1 : 0)
 
@@ -162,8 +162,8 @@ export function Car() {
   })
 
   return <>
-    <group ref={group}><CarModel custom={custom} /></group>
-    <group ref={blob}>
+    <group visible={started} ref={group}><CarModel custom={custom} /></group>
+    <group visible={started} ref={blob}>
       <mesh rotation-x={-Math.PI / 2}>
         <planeGeometry args={[3.8, 5.7]} />
         <shaderMaterial transparent depthWrite={false}

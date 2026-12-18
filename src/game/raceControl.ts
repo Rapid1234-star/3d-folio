@@ -2,8 +2,8 @@ import { CIRCUIT_N, CHECKPOINTS, GAP, START, TRACK_W, TRACK_Y, ptAt, registerCir
 import { car, carEvents, placeCar } from './carPhysics'
 import { cine, snapCamera } from './CameraRig'
 import { CAR_RADIUS, FALL_Y, LAPS } from './config'
-import { PADS } from './worldData'
-import { live, useStore } from '../store'
+import { PADS, SPAWN } from './worldData'
+import { currentUi, live, useStore } from '../store'
 import { ghost, saveGhost } from '../persistence/progress'
 import { sfx } from '../audio'
 
@@ -18,6 +18,29 @@ const rt = {
   lastBeep: 4,
   recAcc: 0,
   lift: 0,
+}
+
+// Preserve wall-clock race timing, excluding only suspended intervals.
+let frozenAt = 0
+useStore.subscribe((state, prev) => {
+  if (state.race.phase !== 'running') { frozenAt = 0; return }
+  const frozen = currentUi(state).simFrozen
+  if (frozen === currentUi(prev).simFrozen) return
+  if (frozen) frozenAt = performance.now()
+  else if (frozenAt) {
+    const duration = performance.now() - frozenAt
+    rt.startAt += duration
+    rt.lapStart += duration
+    frozenAt = 0
+  }
+})
+
+export function resetDrive() {
+  rt.lift = 0
+  car.fallY = FALL_Y
+  placeCar(SPAWN.x, SPAWN.y, SPAWN.z, SPAWN.h)
+  snapCamera()
+  useStore.getState().resetProgress()
 }
 
 function recordFrame() {
@@ -36,7 +59,7 @@ export function startRace() {
   const p = ptAt(-4)
   placeCar(p.x, TRACK_Y, p.z, p.h)
   snapCamera()
-  live.respawnFlash = 1
+  live.respawnFlash = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1
   st.setRace({ phase: 'countdown', lap: 1, cp: 0, lapTimes: [], total: 0, newBest: false })
   live.countdown = 3.0
   live.raceMs = 0
@@ -48,16 +71,16 @@ export function startRace() {
   ghost.t = 0
 }
 
-export function exitRace() {
+export function exitRace(immediate = false) {
   const st = useStore.getState()
   if (st.mode !== 'circuit') return
   st.setMode('hub')
   car.fallY = FALL_Y
   rt.lift = 2.6
   cine.active = false
-  updateLift(0)
+  updateLift(immediate || matchMedia('(prefers-reduced-motion: reduce)').matches ? rt.lift : 0)
   snapCamera()
-  live.respawnFlash = 1
+  live.respawnFlash = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1
   ghost.active = false
   st.setRace({ phase: 'idle', lap: 1, cp: 0, lapTimes: [], total: 0 })
 }

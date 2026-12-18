@@ -44,6 +44,14 @@ export interface RaceState {
 }
 
 interface State extends Progress {
+  boot: 'loading' | 'compiling' | 'calibrating' | 'ready' | 'failed'
+  percent: number
+  benchmarkMs: number
+  calibration: number
+  software: boolean
+  contextLost: boolean
+  orientationBlocked: boolean
+  paused: boolean
   // Compatibility selectors for existing HUD, results and graphics consumers.
   quality: Quality
   best: number[]
@@ -94,6 +102,8 @@ export const useStore = create<State>((set, get) => {
   const save = () => saveProgress(get())
   return {
     ...withAliases(loaded.progress),
+    boot: 'loading', percent: 0, benchmarkMs: 0, calibration: 0,
+    software: false, contextLost: false, orientationBlocked: false, paused: false,
     started: false,
     mode: 'hub',
     kiosk: null,
@@ -107,6 +117,7 @@ export const useStore = create<State>((set, get) => {
     toasts: [],
     race: { phase: 'idle', lap: 1, cp: 0, lapTimes: [], total: 0, newBest: false },
     start: () => {
+      if (currentUi(get()).mode !== 'ready') return
       set({ started: true, seenIntro: true })
       if (loaded.notice) {
         loaded.notice = false
@@ -134,12 +145,14 @@ export const useStore = create<State>((set, get) => {
     setAchievementsOpen: (v) => set(v ? { achievementsOpen: true, garage: false, overlay: null, expanded: false, fastNav: false } : { achievementsOpen: false }),
     setFastNav: (v) => set(v ? { fastNav: true, overlay: null, expanded: false, garage: false, achievementsOpen: false } : { fastNav: false }),
     setCustom: (c) => { set({ custom: { ...get().custom, ...c } }); save() },
-    setQuality: (q) => { set({ quality: q, qualityTier: q, qualityMode: 'manual' }); save() },
-    setQualityMode: (qualityMode) => { set({ qualityMode }); save() },
-    setAutoQuality: (q) => {
-      if (get().qualityMode !== 'auto' || get().qualityTier === q) return
-      set({ quality: q, qualityTier: q })
+    setQuality: (q) => { set({ quality: get().software ? 'low' : q, qualityTier: q, manualTier: q, qualityMode: 'manual' }); save() },
+    setQualityMode: (qualityMode) => {
+      if (qualityMode === 'manual') return get().setQuality(get().manualTier)
+      set({ qualityMode, calibration: get().calibration + 1 })
       save()
+    },
+    setAutoQuality: (q) => {
+      if (get().qualityMode === 'auto' && !get().software && get().quality !== q) set({ quality: q, qualityTier: q })
     },
     toggleMute: () => { set({ muted: !get().muted }); save() },
     collect: (id) => {
@@ -181,12 +194,16 @@ export const useStore = create<State>((set, get) => {
     setBestAir: (sec) => { if (sec > get().bestAir) { set({ bestAir: sec }); save() } },
     setCelebrate: (v) => set({ celebrate: v }),
     resetProgress: () => {
-      const { custom, qualityMode, qualityTier, muted } = get()
+      const { custom, qualityMode, qualityTier, manualTier, quality, muted } = get()
       loaded.notice = false
       Object.assign(live.pad, createDwell())
-      set({ kiosk: null })
+      live.raceMs = live.lapMs = live.countdown = 0
+      live.cine = false
       resetProgress()
-      set({ ...withAliases({ ...defaults(), custom, qualityMode, qualityTier, muted }), celebrate: false, toasts: [] })
+      set({ ...withAliases({ ...defaults(), custom, qualityMode, qualityTier, manualTier, muted }), quality,
+        kiosk: null, overlay: null, expanded: false, paused: false, garage: false, achievementsOpen: false,
+        fastNav: false, celebrate: false, toasts: [], mode: 'hub',
+        race: { phase: 'idle', lap: 1, cp: 0, lapTimes: [], total: 0, newBest: false } })
     },
   }
 })

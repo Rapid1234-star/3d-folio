@@ -211,7 +211,7 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
     scene.fog = new THREE.Fog('#ffd0b0', 75, 540)
     live.hour = 16
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.target instanceof HTMLInputElement ||
+      if (currentUi().simFrozen || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.target instanceof HTMLInputElement ||
           e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLElement && e.target.isContentEditable)) return
       if (e.code === 'KeyT') {
         const t = transition.current

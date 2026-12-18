@@ -1,11 +1,11 @@
-import { Suspense } from 'react'
-import { Canvas } from '@react-three/fiber'
-import { PerformanceMonitor } from '@react-three/drei'
+import { Suspense, useEffect, useRef } from 'react'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer, HueSaturation, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import { PCFShadowMap } from 'three'
 import { DevPerf, ShadowWorld } from './game/RenderRig'
-import { useStore } from './store'
+import { currentUi, useStore } from './store'
+import { calibratedTier, deviceHints, initialTier, qualityMonitor } from './quality'
 import { SkyRig } from './game/Sky'
 import { World } from './game/World'
 import { Circuit } from './game/Circuit'
@@ -18,12 +18,105 @@ const Q = {
   high: { dpr: 1.75, clouds: 36, shadow: 2048 },
 }
 
+function PerformanceMonitor() {
+  const { gl, scene, camera } = useThree()
+  const generation = useStore(s => s.calibration)
+  const losses = useRef(0)
+  const monitor = useRef(qualityMonitor())
+  const windowStats = useRef({ frames: 0, seconds: 0 })
+  const ceiling = useRef<ReturnType<typeof initialTier>>('medium')
+  useEffect(() => {
+    const canvas = gl.domElement
+    function lost(e: Event) {
+      e.preventDefault()
+      if (++losses.current >= 3) useStore.setState({ boot: 'failed' })
+      else useStore.setState({ contextLost: true })
+    }
+    // Three's own restore listener rebuilds GPU resources before this listener.
+    function restored() {
+      gl.info.autoReset = !import.meta.env.DEV
+      useStore.setState({ contextLost: false })
+    }
+    canvas.addEventListener('webglcontextlost', lost)
+    canvas.addEventListener('webglcontextrestored', restored)
+    return () => {
+      canvas.removeEventListener('webglcontextlost', lost)
+      canvas.removeEventListener('webglcontextrestored', restored)
+    }
+  }, [gl])
+
+  useEffect(() => {
+    const hints = deviceHints(gl.getContext())
+    ceiling.current = initialTier(hints)
+    monitor.current = qualityMonitor()
+    let cancelled = false, frame = 0, timer = 0, warmup = 0
+    const next = () => new Promise<void>(resolve => { frame = requestAnimationFrame(() => resolve()) })
+    async function prepare() {
+      const booting = useStore.getState().boot !== 'ready'
+      if (booting) {
+        useStore.setState({ boot: 'compiling', percent: 50 })
+        await next()
+        try {
+          if (!gl.compileAsync) throw Error('compileAsync unavailable')
+          // During a long driver wait, credit only completed preview passes.
+          let rendered = gl.info.render.frame
+          warmup = window.setInterval(() => {
+            if (gl.info.render.frame <= rendered) return
+            rendered = gl.info.render.frame
+            useStore.setState(s => ({ percent: Math.min(58, s.percent + 2) }))
+          }, 900)
+          await Promise.race([gl.compileAsync(scene, camera), new Promise<never>((_, reject) => {
+            timer = window.setTimeout(() => reject(Error('compileAsync timeout')), 4000)
+          })])
+          useStore.setState({ percent: 70 })
+        } catch (err) {
+          console.warn('Using warm-up frames instead of async compile', err)
+          useStore.setState({ percent: 60 })
+        } finally { clearTimeout(timer); clearInterval(warmup) }
+      } else useStore.getState().setAutoQuality(ceiling.current)
+      if (cancelled) return
+      await next()
+      await next()
+      if (booting) useStore.setState({ boot: 'calibrating', percent: 75 })
+      const start = performance.now(), samples: number[] = []
+      let last = start
+      while (last - start < 650 && samples.length < 42) {
+        await next()
+        const now = performance.now()
+        samples.push(now - last)
+        last = now
+        if (booting && samples.length % 6 === 0) useStore.setState({ percent: 75 + samples.length / 2 })
+      }
+      useStore.getState().setAutoQuality(calibratedTier(hints, samples))
+      if (booting) useStore.setState({ boot: 'ready', percent: 100, benchmarkMs: last - start })
+    }
+    prepare().catch(() => { if (!cancelled) useStore.setState({ boot: 'failed' }) })
+    return () => { cancelled = true; clearTimeout(timer); clearInterval(warmup); cancelAnimationFrame(frame) }
+  }, [generation, scene, camera, gl])
+
+  useFrame((_, dt) => {
+    const s = useStore.getState(), stats = windowStats.current
+    if (s.qualityMode !== 'auto' || currentUi(s).simFrozen) {
+      stats.frames = stats.seconds = 0
+      return
+    }
+    stats.frames++
+    stats.seconds += dt
+    if (stats.seconds >= 1) {
+      s.setAutoQuality(monitor.current(s.quality, stats.frames / stats.seconds, ceiling.current))
+      stats.frames = stats.seconds = 0
+    }
+  })
+  return null
+}
+
 export default function Scene() {
   const quality = useStore((s) => s.quality)
-  const setQuality = useStore((s) => s.setQuality)
+  const lost = useStore(s => s.contextLost)
   const q = Q[quality]
   return (
     <Canvas
+      frameloop={lost ? 'never' : 'always'}
       shadows={q.shadow ? { type: PCFShadowMap } : false}
       dpr={[1, q.dpr]}
       camera={{ fov: 62, near: 0.5, far: 3200, position: [0, 24, 70] }}
@@ -31,15 +124,8 @@ export default function Scene() {
       style={{ position: 'fixed', inset: 0 }}
     >
       {import.meta.env.DEV && <DevPerf />}
-      <PerformanceMonitor
-        onDecline={() => {
-          if (quality === 'high') setQuality('medium')
-          else if (quality === 'medium') setQuality('low')
-        }}
-        flipflops={2}
-        bounds={() => [38, 120]}
-      />
       <Suspense fallback={null}>
+        <PerformanceMonitor />
         <SkyRig cloudCount={q.clouds} shadowSize={q.shadow} />
         <ShadowWorld>
           <World />

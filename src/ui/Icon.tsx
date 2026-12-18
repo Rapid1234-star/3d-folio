@@ -1,4 +1,5 @@
 const paths = {
+  pause: 'M6 4h3v16H6zM15 4h3v16h-3z',
   menu: 'M4 5h16M4 12h11M4 19h16M19 10l2 2-2 2',
   garage: 'M2 19V8l10-5 10 5v11M5 16l2-5h10l2 5v3H5zM6 19v2m12-2v2M7 16h1m8 0h1',
   trophy: 'M6 4h12l-1 7a5 5 0 0 1-10 0zM6 6H2q0 6 5 6m11-6h4q0 6-5 6M12 16v4m-4 1h8',

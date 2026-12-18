@@ -104,6 +104,7 @@ test('store invalidates stale records, notifies once on start, and resets disk a
     const state = useStore.getState
     assert.equal(disk.has(GHOST_KEY), false)
     assert.deepEqual(state().best, [])
+    useStore.setState({ boot: 'ready' })
     state().start()
     state().start()
     assert.deepEqual(state().toasts.map(t => t.text), [RESET_NOTICE])

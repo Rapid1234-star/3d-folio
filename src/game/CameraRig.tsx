@@ -45,10 +45,11 @@ export function CameraRig() {
     let targetFov = 62
 
     const ui = currentUi(st)
-    if (ui.simFrozen && ui.mode !== 'ready') return
-    if (ui.mode === 'ready') {
+    const preview = ui.mode === 'ready' || ui.mode === 'loader'
+    if (ui.simFrozen && !preview) return
+    if (preview) {
       // slow orbit around the hub behind the start screen
-      intro.current += dt * 0.12
+      if (!reduced.matches) intro.current += dt * 0.12
       const hub = ISLANDS.hub
       tmp.set(hub.x + Math.sin(intro.current) * 62, 20, hub.z + Math.cos(intro.current) * 62)
       look.set(hub.x, 8, hub.z)
@@ -88,7 +89,7 @@ export function CameraRig() {
     }
 
     camera.position.copy(pos.current)
-    if (car.landKick > 0.05 && st.started) {
+    if (car.landKick > 0.05 && st.started && !reduced.matches) {
       camera.position.y += (Math.random() - 0.5) * car.landKick * 0.5
     }
     camera.lookAt(lookAt.current)
@@ -96,7 +97,9 @@ export function CameraRig() {
     // Frame the vehicle above the bottom sheet without changing the driver's heading.
     const offset = st.kiosk && sheet.matches ? .245 : 0
     shift.current = reduced.matches ? offset : THREE.MathUtils.damp(shift.current, offset, 14, dt)
-    if (shift.current > .001) {
+    if (preview && !reduced.matches) {
+      cam.setViewOffset(size.width, size.height, -size.width * .23, 0, size.width, size.height)
+    } else if (shift.current > .001) {
       cam.setViewOffset(size.width, size.height, 0, size.height * shift.current, size.width, size.height)
     } else if (cam.view?.enabled) cam.clearViewOffset()
     else cam.updateProjectionMatrix()
