@@ -1,7 +1,7 @@
 import { CAR_RADIUS, GRAVITY, LAPS } from '../game/config'
 
 // Bump for changes to handling, roads, boundaries or lap rules.
-export const GAMEPLAY_REV = 2
+export const GAMEPLAY_REV = 3
 
 export function fingerprint(value: unknown): string {
   const text = JSON.stringify(value)
@@ -19,6 +19,6 @@ export const gameplay = {
   max: 34, boostMax: 52, acceleration: 30, boostAcceleration: 62,
   stackMax: 58, padSeconds: 1.15, turbo: 'held',
   laps: LAPS, radius: CAR_RADIUS, gravity: GRAVITY,
-  roadRev: 1, boundaryRev: 1,
+  roadRev: 2, boundaryRev: 2,
 }
 export const GAMEPLAY_FINGERPRINT = fingerprint(gameplay)

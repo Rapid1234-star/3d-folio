@@ -1,5 +1,6 @@
 import { CAR_RADIUS, FALL_Y, GRAVITY } from './config'
 import { colliders, groundAt, surfaces } from './surfaces'
+import { onLake, roadClearance } from './roads'
 import type { Controls } from './input'
 
 /** Arcade vehicle model: yaw + slip + hop physics over analytic surfaces. */
@@ -118,6 +119,14 @@ export function stepCar(dt: number, c: Controls, locked: boolean) {
 
   car.x += car.vx * dt
   car.z += car.vz * dt
+  const reach = Math.hypot(car.x, car.z)
+  if (reach > 300) {
+    const nx = car.x / reach, nz = car.z / reach
+    const push = Math.min(1, (reach - 300) / 30)
+    car.vx -= nx * push * 48 * dt
+    car.vz -= nz * push * 48 * dt
+    if (reach > 336) { car.x = nx * 336; car.z = nz * 336 }
+  }
 
   // --- circle colliders
   for (let i = 0; i < colliders.length; i++) {
@@ -173,6 +182,10 @@ export function stepCar(dt: number, c: Controls, locked: boolean) {
     }
     if (car.y < car.fallY) respawnCar()
   }
+  if (onLake(car.x, car.z) && car.y < -4.35) {
+    respawnCar()
+    return
+  }
 
   // Measure displacement, not speed: a collider can undo each physics step.
   if (!car.grounded || Math.abs(input.throttle) < 0.35 || Math.hypot(car.x - car.anchorX, car.z - car.anchorZ) > 1) {
@@ -190,14 +203,9 @@ export function stepCar(dt: number, c: Controls, locked: boolean) {
     return
   }
 
-  if (car.grounded && Math.abs(vf) > 3 && Math.hypot(car.x - car.safe.x, car.z - car.safe.z) > 6) {
-    for (let i = 0; i < surfaces.length; i++) {
-      const s = surfaces[i]
-      if (s.kind === 'disc' && (!s.enabled || s.enabled()) && Math.abs(car.y - s.y) < 0.5 && Math.hypot(car.x - s.x, car.z - s.z) < s.r - 9) {
-        car.safe = { x: car.x, y: car.y, z: car.z, h: car.h }
-        break
-      }
-    }
+  if (car.grounded && Math.abs(vf) > 3 && reach < 310 && roadClearance(car.x, car.z) < 4) {
+    const blocked = colliders.some((o) => (!o.enabled || o.enabled()) && Math.hypot(car.x - o.x, car.z - o.z) < o.r + 2.4)
+    if (!blocked) car.safe = { x: car.x, y: car.y, z: car.z, h: car.h }
   }
 
   // --- visuals

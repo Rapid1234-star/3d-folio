@@ -1,6 +1,7 @@
 import { GRAVITY, ISLANDS, SECTION_ORDER, type IslandDef, type IslandId, type SectionId } from './config'
 import { addCollider, addSurface, bridgeBetween, type Bridge, type Ramp } from './surfaces'
 import { EDGE, terrainHeight } from './terrainData'
+import { deckSpans } from './roads'
 import { useStore } from '../store'
 
 export const allDelivered = () => {
@@ -93,6 +94,9 @@ export function registerWorld() {
   if (worldRegistered) return
   worldRegistered = true
   addSurface({ kind: 'terrain', heightAt: (x, z) => Math.max(Math.abs(x), Math.abs(z)) < EDGE ? terrainHeight(x, z) : null })
+  for (const deck of deckSpans()) {
+    addSurface({ kind: 'bridge', ax: deck.ax, az: deck.az, bx: deck.bx, bz: deck.bz, ay: deck.ay, by: deck.by, w: deck.half * 2 })
+  }
   const secret = ISLANDS.secret
   addCollider(secret.x, secret.z, secret.r, () => !secretOpen())
   for (const k of Object.values(ISLANDS)) {

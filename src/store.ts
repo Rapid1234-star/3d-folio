@@ -52,6 +52,7 @@ interface State extends Progress {
   contextLost: boolean
   orientationBlocked: boolean
   paused: boolean
+  map: boolean
   // Compatibility selectors for existing HUD, results and graphics consumers.
   quality: Quality
   best: number[]
@@ -103,7 +104,7 @@ export const useStore = create<State>((set, get) => {
   return {
     ...withAliases(loaded.progress),
     boot: 'loading', percent: 0, benchmarkMs: 0, calibration: 0,
-    software: false, contextLost: false, orientationBlocked: false, paused: false,
+    software: false, contextLost: false, orientationBlocked: false, paused: false, map: false,
     started: false,
     mode: 'hub',
     kiosk: null,

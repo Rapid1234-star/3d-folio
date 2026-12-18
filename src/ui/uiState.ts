@@ -10,6 +10,7 @@ export interface UiInput extends UiRuntime {
   garage?: boolean
   achievementsOpen?: boolean
   fastNav?: boolean
+  map?: boolean
   race?: { phase: string }
   paused?: boolean
   kiosk?: unknown
@@ -37,6 +38,7 @@ const states = {
   garage: { ...frozen, mode: 'garage', escape: 'close-garage' },
   achievements: { ...frozen, mode: 'achievements', escape: 'close-achievements' },
   fastNav: { ...frozen, mode: 'fast-nav', escape: 'close-fast-nav' },
+  map: { ...frozen, mode: 'map', escape: 'close-map' },
   kiosk: { ...free, mode: 'kiosk', escape: 'close-kiosk' },
   cine: { ...free, mode: 'cine', inputLocked: true, cameraScripted: true, escape: 'pause' },
   countdown: { ...free, mode: 'countdown', inputLocked: true, escape: 'pause' },
@@ -59,6 +61,7 @@ export function deriveUiState(s: UiInput, live: UiRuntime = s): UiState {
   if (s.garage) return states.garage
   if (s.achievementsOpen) return states.achievements
   if (s.fastNav) return states.fastNav
+  if (s.map) return states.map
   if (s.kiosk === undefined ? s.overlay : s.kiosk) return states.kiosk
   if (live.cine) return states.cine
   if ((live.countdown ?? 0) > 0 || phase === 'countdown') return states.countdown

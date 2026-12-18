@@ -15,6 +15,7 @@ const cases: [UiState['mode'], Partial<UiInput>, boolean, boolean, boolean][] = 
   ['garage', { garage: true }, true, true, false],
   ['achievements', { achievementsOpen: true }, true, true, false],
   ['fast-nav', { fastNav: true }, true, true, false],
+  ['map', { map: true }, true, true, false],
   ['kiosk', { kiosk: 'projects' }, false, false, false],
   ['cine', { cine: true }, true, false, true],
   ['countdown', { countdown: 2 }, true, false, false],

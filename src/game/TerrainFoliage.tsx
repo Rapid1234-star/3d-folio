@@ -154,7 +154,7 @@ export function Meadow({ roadEdge }: { roadEdge: Clearance }) {
     <Batch items={m.trunks} geometry={bark} shadow />
     <Batch items={m.leaves} geometry={quality === 'high' ? G.ico1 : G.ico} wind={.14} shadow />
     <Batch items={m.stones} geometry={G.ico} shadow />
-    <Batch items={m.blades} geometry={tuft} wind={.17} fraction={fraction} />
+    {/* Grass.tsx owns the blades so the car trail has one surface to bend. */}
     <Batch items={m.petals} geometry={G.ico} wind={.17} fraction={fraction} />
   </>
 }

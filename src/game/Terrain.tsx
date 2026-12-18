@@ -1,51 +1,28 @@
 import { useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { ALL_ISLANDS, ISLANDS } from './config'
-import { BRIDGES, OUT } from './worldData'
-import { CELLS, EDGE, LAKE, smooth, terrainHeight } from './terrainData'
+import { CELLS, EDGE, LAKE, meadowHeight, smooth, terrainHeight } from './terrainData'
 import { Meadow } from './TerrainFoliage'
-
-// Extend the map segments into the plazas. Signed distances let intersections
-// share the same surface, without overlapping ribbons or z-fighting on hills.
-const routes = BRIDGES.map(({ b, from, to }) => {
-  const ax = from.x + (b.ax - from.x) * .57
-  const az = from.id === 'hub' && (to.id === 'experience' || to.id === 'education')
-    ? b.az : from.z + (b.az - from.z) * .57
-  const dx = to.x + (b.bx - to.x) * .47 - ax
-  const dz = to.z + (b.bz - to.z) * .47 - az
-  return { ax, az, dx, dz, inv: 1 / (dx * dx + dz * dz), half: b.w / 2 }
-})
-const sk = ISLANDS.skills
-routes.push({ ax: sk.x, az: sk.z, dx: OUT.x * 88, dz: OUT.z * 88, inv: 1 / (88 * 88), half: 5 })
+import { Grass } from './Grass'
+import { deckSpans, placeBeside, project, ROADS } from './roads'
+import { toon } from './materials'
 
 function roadEdge(x: number, z: number) {
-  let dist = 20
-  for (const town of ALL_ISLANDS) {
-    const dx = town.x - x, dz = town.z - z
-    const d = Math.sqrt(dx * dx + dz * dz)
-    dist = Math.min(dist, d - (town.id === 'hub' ? 24 : 15))
-  }
-  for (const r of routes) {
-    const u = x - r.ax, v = z - r.az
-    const t = Math.min(1, Math.max(0, (u * r.dx + v * r.dz) * r.inv))
-    const dx = u - r.dx * t, dz = v - r.dz * t
-    dist = Math.min(dist, Math.sqrt(dx * dx + dz * dz) - r.half)
-  }
-  return dist
+  return Math.min(...ROADS.map((road) => project(road, x, z).lateral - road.half), 20)
 }
 
 function valley() {
   const g = new THREE.PlaneGeometry(EDGE * 2, EDGE * 2, CELLS, CELLS).rotateX(-Math.PI / 2)
   const p = g.attributes.position
   const colors = new Float32Array(p.count * 3), roads = new Float32Array(p.count)
-  const col = new THREE.Color(), grass = new THREE.Color('#68b882'), lime = new THREE.Color('#c4d979')
+    const col = new THREE.Color(), grass = new THREE.Color('#2f7a45'), lime = new THREE.Color('#8fb24e')
+    const shade = new THREE.Color('#1d5a36')
   const sand = new THREE.Color('#f5d596'), rock = new THREE.Color('#b6857c'), snow = new THREE.Color('#ffe7cf')
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i), y = terrainHeight(x, z)
     p.setY(i, y)
     const patch = Math.sin(.12 * x + .047 * z) * Math.cos(.081 * z) + .55 * Math.sin(.26 * z + .19 * x)
-    col.copy(grass).lerp(lime, .48 + .27 * patch)
+    col.copy(grass).lerp(lime, .28 + .22 * patch).lerp(shade, patch < 0 ? .45 : .08)
     if (Math.abs(x - LAKE.x) < 85 && Math.abs(z - LAKE.z) < 75)
       col.lerp(sand, 1 - smooth(.2, 1.6, y - LAKE.y))
     col.lerp(rock, smooth(19, 39, y + patch * 3)).lerp(snow, smooth(56, 69, y + patch * 4))
@@ -139,6 +116,49 @@ export function Terrain() {
   return <>
     {tiles.map(g => <mesh key={g.uuid} geometry={g} material={material} userData={{receiveOnly:true}} receiveShadow />)}
     <Lagoon />
+    <Decks />
     <Meadow roadEdge={roadEdge} />
+    <Grass />
+    <Gardens />
   </>
 }
+
+const GARDENS = ROADS.filter((road) => road.id !== 'spoke-secret').map((road, i) => {
+  const side = (road.half + 5) * (i % 2 ? 1 : -1)
+  return { ...placeBeside(road.id, 0.55, side), hue: i % 2 ? '#e36b8a' : '#f0c14a' }
+})
+
+function Gardens() {
+  return <>
+    {GARDENS.map((bed) => <group key={bed.x} position={[bed.x, bed.y, bed.z]}>
+      <mesh position={[0, 0.12, 0]} receiveShadow>
+        <cylinderGeometry args={[2.2, 2.4, 0.24, 10]} />
+        <meshStandardMaterial color="#6b4a32" roughness={1} />
+      </mesh>
+      {[-0.7, 0.2, 0.8].map((dx) => <mesh key={dx} position={[dx, 0.55, dx * 0.4]}>
+        <sphereGeometry args={[0.28, 8, 6]} />
+        <meshStandardMaterial color={bed.hue} roughness={0.6} />
+      </mesh>)}
+    </group>)}
+  </>
+}
+
+function Decks() {
+  return <>
+    {deckSpans().map((deck) => {
+      const dx = deck.bx - deck.ax, dz = deck.bz - deck.az
+      const length = Math.max(1, Math.hypot(dx, dz))
+      return <group key={deck.id} position={[(deck.ax + deck.bx) / 2, (deck.ay + deck.by) / 2, (deck.az + deck.bz) / 2]} rotation={[0, Math.atan2(dx, dz), 0]}>
+        <mesh position={[0, 0.15, 0]} receiveShadow>
+          <boxGeometry args={[deck.half * 2, 0.35, length]} />
+          <meshStandardMaterial color="#c9a27a" roughness={0.85} />
+        </mesh>
+        {[-1, 1].map((side) => <mesh key={side} position={[side * (deck.half + 0.15), 0.7, 0]} material={toon('#8d5b45')} castShadow>
+          <boxGeometry args={[0.25, 0.9, length]} />
+        </mesh>)}
+      </group>
+    })}
+  </>
+}
+
+void meadowHeight

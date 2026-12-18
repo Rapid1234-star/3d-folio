@@ -1,6 +1,7 @@
 import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { Kiosk } from './ui/Kiosk'
 import { HUD } from './ui/HUD'
+import { ValleyMap } from './ui/Minimap'
 import { Achievements, FastNav, Garage, RaceResults, SectionOverlay } from './ui/Panels'
 import { TouchControls } from './ui/TouchControls'
 import { Failure, Loader, Pause, Rotate } from './ui/Loader'
@@ -49,7 +50,9 @@ export default function App() {
       if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
       const top = currentUi()
       const { fastNav, expanded } = useStore.getState()
-      if (e.code === 'KeyP' && top.mode === 'paused' && !fastNav && !expanded) useStore.setState({ paused: false })
+      if (e.code === 'KeyM' && (top.mode === 'playing' || top.mode === 'map')) useStore.setState({ map: top.mode !== 'map' })
+      else if (e.code === 'Escape' && top.mode === 'map') useStore.setState({ map: false })
+      else if (e.code === 'KeyP' && top.mode === 'paused' && !fastNav && !expanded) useStore.setState({ paused: false })
       else if (!top.simFrozen && (e.code === 'KeyP' || (e.key === 'Escape' && top.escape === 'pause'))) {
         e.preventDefault()
         useStore.setState({ paused: true })
@@ -81,7 +84,7 @@ export default function App() {
     <div inert={blocked}>
       {started ? <><HUD /><Kiosk /><TouchControls /></> : <Loader />}
     </div>
-    {lost ? <Failure lost /> : blocked ? <Rotate /> : ui.mode === 'paused' ? <Pause /> :
+    {lost ? <Failure lost /> : blocked ? <Rotate /> : ui.mode === 'map' ? <ValleyMap /> : ui.mode === 'paused' ? <Pause /> :
       ui.mode === 'race-results' ? <RaceResults /> :
       <><SectionOverlay /><Garage /><Achievements /><FastNav /></>}
   </>

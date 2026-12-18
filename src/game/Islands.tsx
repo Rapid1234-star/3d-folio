@@ -7,6 +7,7 @@ import { ISLANDS, SECTION_ORDER, type IslandDef, type IslandId } from './config'
 import { Npc, type Hat } from './Npc'
 import { Collide, IslandCtx, Spin } from './props'
 import { LAKE } from './terrainData'
+import { settle } from './roads'
 import { PADS } from './worldData'
 import {
   bake,
@@ -71,7 +72,9 @@ function plaza(m: Model, open: boolean, obstacle: (x: number, z: number, r: numb
     obstacle(rx + x, rz + z, 1.88)
   }
   const a = Math.atan2(ISLANDS.hub.x - garage.x, ISLANDS.hub.z - garage.z)
-  const { x, z } = rotate(0, -31, a)
+  const garageLocal = rotate(0, -31, a)
+  const garageSpot = settle('hub', garageLocal.x, garageLocal.z, 11)
+  const { x, z } = garageSpot
   m.at([x, 0, z], a, () => {
     lodge(m, 13, 9, 5.95, cream, red, true)
     // A crossed-spanner badge, wheel rack and air station.
@@ -93,11 +96,13 @@ function plaza(m: Model, open: boolean, obstacle: (x: number, z: number, r: numb
     const p = rotate(i * 4.35, 0, a)
     obstacle(x + p.x, z + p.z, 4.84)
   }
-  for (const [x, z, a] of [
+  for (const spot of [
     [-13, 17, 1.25],
     [13, -17, -0.72],
     [-13, -17, 0.72],
   ]) {
+    const parked = settle('hub', spot[0], spot[1], 3.2)
+    const [x, z, a] = [parked.x, parked.z, spot[2]]
     m.at([x, 0, z], a, () => {
       stall(m, x > 0 ? teal : red)
       crate(m, -3.64, 0.47)
@@ -113,7 +118,9 @@ function plaza(m: Model, open: boolean, obstacle: (x: number, z: number, r: numb
   SECTION_ORDER.forEach((id, i) => {
     const target = ISLANDS[id]
     const angle = Math.atan2(target.x, target.z) + 0.26
-    const { x, z } = rotate(0, 33, angle)
+    const raw = rotate(0, 33, angle)
+    const parked = settle('hub', raw.x, raw.z, 0.8)
+    const { x, z } = parked
     if (Math.abs(z) < 12 || Math.abs(x) < 9) return
     m.at([x, 0, z], angle + pi, () => {
       lamp(m, 4.7, target.accent)
@@ -133,8 +140,9 @@ export function buildDistrict(id: IslandId, open: boolean) {
   const model = bake((m) => {
     if (id === 'hub') return plaza(m, open, obstacle)
     function place(x: number, z: number, r: number, draw: (m: Model) => void, a = 0) {
-      m.at([x, 0, z], a, () => draw(m))
-      obstacle(x, z, r)
+      const p = settle(id, x, z, r)
+      m.at([p.x, 0, p.z], a, () => draw(m))
+      obstacle(p.x, p.z, r)
     }
     for (const s of [-1, 1]) {
       place(s * 10.4, 18, 0.48, lamp)

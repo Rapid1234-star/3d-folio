@@ -14,6 +14,8 @@ import { currentUi, live, useStore } from '../store'
 import { sfx } from '../audio'
 import { startRace } from './raceControl'
 import { Terrain } from './Terrain'
+import { placeBeside } from './roads'
+import { PAD_SECONDS } from './carPhysics'
 import { PlazaLetters } from './PlazaLetters'
 import { EDGE, LAKE, smooth, terrainHeight } from './terrainData'
 
@@ -448,6 +450,25 @@ function Sparks() {
   )
 }
 
+const BOOSTS = ['spoke-about', 'spoke-education', 'ring-contact-resume'].map((id, i) => placeBeside(id, 0.45 + i * 0.04, 0))
+
+function BoostPads() {
+  const armed = useRef<boolean[]>(BOOSTS.map(() => true))
+  useFrame(() => {
+    BOOSTS.forEach((pad, i) => {
+      const near = Math.hypot(car.x - pad.x, car.z - pad.z) < 3.2 && car.grounded
+      if (near && armed.current[i]) { car.boostT = Math.max(car.boostT, PAD_SECONDS); sfx.turbo(); armed.current[i] = false }
+      else if (!near) armed.current[i] = true
+    })
+  })
+  return <>
+    {BOOSTS.map((pad) => <mesh key={pad.x} position={[pad.x, pad.y + 0.08, pad.z]} rotation={[-Math.PI / 2, 0, 0]}>
+      <circleGeometry args={[2.4, 20]} />
+      <meshBasicMaterial color="#7ef0e8" transparent opacity={0.85} />
+    </mesh>)}
+  </>
+}
+
 export function World() {
   registerWorld()
   const open = useStore(s => SECTION_ORDER.every(id => s.visited.includes(id)))
@@ -456,6 +477,7 @@ export function World() {
   return (
     <group visible={hub}>
       <Terrain />
+      <BoostPads />
       <PlazaLetters />
       {ALL_ISLANDS.map((isl) => <Island key={isl.id} isl={isl} />)}
       {!open && <group position={[secret.x, secret.y, secret.z]}>
