@@ -225,8 +225,8 @@ dialog.modal::backdrop { background: #20132fa8; }
   .hint { clear: both; margin-top: 6px; }
   .hud-row { flex-direction: row; }
   .dots, .chip.small { display: none; }
-  .mobile .bottom-left, .bottom-left { top: calc(var(--top) + 60px); }
-  .mobile .minimap, .minimap { width: clamp(60px, 22vh, 88px) !important; }
+  .mobile .bottom-left, .bottom-left { top: calc(var(--top) + 56px); }
+  .mobile .minimap, .minimap { width: clamp(58px, 21vh, 84px) !important; }
   .mobile .speedo, .mobile.racing .speedo { bottom: var(--bottom); top: auto; right: auto; left: 50%; transform: translateX(-50%); gap: 6px; padding: 4px 9px; }
   .mobile .kmh b { font-size: 24px; }
   .mobile .kmh span { font-size: 10px; }

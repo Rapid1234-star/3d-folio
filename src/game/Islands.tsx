@@ -139,6 +139,11 @@ export function buildDistrict(id: IslandId, open: boolean) {
   const obstacle = (x: number, z: number, r: number) => obstacles.push({ x, z, r })
   const model = bake((m) => {
     if (id === 'hub') return plaza(m, open, obstacle)
+    function placeFixed(x: number, z: number, r: number, draw: (m: Model) => void, a = 0) {
+      m.at([x, 0, z], a, () => draw(m))
+      obstacle(x, z, r)
+      return { x, z }
+    }
     function place(x: number, z: number, r: number, draw: (m: Model) => void, a = 0) {
       const p = settle(id, x, z, r)
       m.at([p.x, 0, p.z], a, () => draw(m))
@@ -147,7 +152,7 @@ export function buildDistrict(id: IslandId, open: boolean) {
     }
     for (const s of [-1, 1]) {
       const lp = place(s * 10.4, 18, 0.48, lamp)
-      place(s * 12.4, 10.4, 1.7, bench, -s * 1.15)
+      place(s * 12.8, 4.6, 1.7, bench, -s * 1.25)
       m.at([lp.x, 0, lp.z], 0, () => {
         m.box(cedar, [s * 1.38, 4.1, 0], [3, 0.17, 0.17])
         m.box(ISLANDS[id].accent, [s * 1.65, 2.77, 0], [1.91, 2.61, 0.14])
@@ -156,16 +161,24 @@ export function buildDistrict(id: IslandId, open: boolean) {
     }
     switch (id) {
       case 'about':
-        place(0, -6, 5.15, lighthouse)
-        place(-15, -13, 5.59, (m) => lodge(m, 10, 8, 5.4, cream, red), 0.65)
+        placeFixed(0, -6, 5.15, lighthouse)
+        placeFixed(-15, -13, 5.59, (m) => lodge(m, 10, 8, 5.4, cream, red), 0.65)
+        // Original courier compass arch monument flanking the lighthouse
+        place(-9.5, -3.5, 1.4, (m) => {
+          m.tube(iron, [0, 0.35, 0], 1.5, 0.7, 1.25, 8)
+          for (const s of [-1, 1]) m.box(brass, [s * 0.95, 2.2, 0], [0.28, 3.6, 0.28])
+          m.box(cream, [0, 4.1, 0], [2.4, 0.42, 0.34])
+          m.jewel('!' + teal, [0, 4.9, 0], [0.65, 0.95, 0.32])
+        })
         place(14, -9, 3.1, (m) => stall(m, teal), -0.64)
         break
       case 'projects':
-        place(-16, -9, 6.5, (m) => lodge(m, 13, 9, 6.2, '#a7dfcb', teal, true), 0.53)
-        place(18, -13, 2.52, crane, pi)
+        placeFixed(-16.4, -14.2, 6.5, (m) => lodge(m, 13, 9, 6.2, '#a7dfcb', teal, true), 0.53)
+        placeFixed(18, -13, 2.52, crane, pi)
         for (let j = 0; j < 5; j++) {
-          const x = 10 + j * 2.54
-          place(x, -6, 1, (m) => {
+          const x = j < 3 ? 8.2 + j * 2.7 : 9.5 + (j - 3) * 2.7
+          const z = j < 3 ? -15.6 : -18.6
+          place(x, z, 1, (m) => {
             crate(m, 0, 0)
             m.tube(ink, [0, 1.71, 0], 0.81, 0.32, 0.67, 8)
             m.jewel('!' + [red, brass, teal, '#bc9aff', '#ff99bd'][j], [0, 2.6, 0], [0.65, 0.92, 0.65])
@@ -173,11 +186,11 @@ export function buildDistrict(id: IslandId, open: boolean) {
         }
         break
       case 'skills':
-        place(-16, -10, 6.68, foundry)
-        place(19.5, -12, 5.8, (m) => lodge(m, 10, 8, 5.25, '#ebaf81', red), -0.44)
+        placeFixed(-16, -10, 6.68, foundry)
+        placeFixed(20.7, -14.8, 5.8, (m) => lodge(m, 10, 8, 5.25, '#ebaf81', red), -0.44)
         for (let i = 0; i < 4; i++) {
           const h = 3.6 + i * 1.32
-          place(10 + 3.3 * i, -3, 1.33, (m) => {
+          place(-4.6 + 3.1 * i, -14.5, 1.33, (m) => {
             m.tube(iron, [0, h / 2, 0], 1.32, h, 0.85, 8)
             for (const y of [0.43, h - 0.66, h]) m.tube(brass, [0, y, 0], y < 1 ? 1.44 : 1.06, 0.3)
             m.jewel('!' + [teal, brass, red, '#ca9afa'][i], [0, h + 1, 0], [0.82, 1.37, 0.82])
@@ -185,7 +198,7 @@ export function buildDistrict(id: IslandId, open: boolean) {
         }
         break
       case 'contact':
-        place(
+        placeFixed(
           -5,
           -11,
           6.5,
@@ -206,17 +219,31 @@ export function buildDistrict(id: IslandId, open: boolean) {
             m.box(i % 2 ? teal : brass, [1.81, 12.89 - i * 1.72, 0], [2.4, 1.27, 0.1])
           }
         })
+        // Sturdy signposts grounding the official GitHub & LinkedIn logo plaques
+        m.box(cedar, [-12.0, 2.25, -1.05], [0.22, 4.5, 0.22])
+        m.box(cedar, [-9.5, 2.25, -1.05], [0.22, 4.5, 0.22])
+        m.box(iron, [-10.75, 4.5, -1.05], [4.2, 0.18, 0.18])
+        // Original origami paper-plane mail statue beside the mailbox
         place(-12, -2, 1.16, (m) => {
           m.tube(cedar, [0, 1, 0], 0.22, 2.2)
           m.box(red, [0, 2.23, 0], [1.87, 1.15, 1.4])
           m.egg(red, [0, 2.76, 0], [0.95, 0.52, 0.71])
           m.box(ink, [0, 2.51, 0.73], [1.34, 0.23, 0.08])
           m.box(cream, [0, 2.05, 0.74], [0.75, 0.35, 0.08])
+          m.box(cream, [0, 3.25, 0], [1.05, 0.06, 0.72], [0.18, 0.3, 0])
+          m.jewel('!' + teal, [0.55, 3.45, 0.1], [0.22, 0.22, 0.55])
         })
         break
       case 'resume':
-        place(0, -13, 5.78, mill)
-        place(-15, -7, 5.32, (m) => lodge(m, 9, 7, 5.12, '#ffe7b2', '#9065ae'), 0.61)
+        placeFixed(0, -13, 5.78, mill)
+        placeFixed(-15, -7, 5.32, (m) => lodge(m, 9, 7, 5.12, '#ffe7b2', '#9065ae'), 0.61)
+        // Original scroll plinth sculpture flanking the mill
+        place(8.8, -5.2, 1.35, (m) => {
+          m.tube(iron, [0, 0.45, 0], 1.35, 0.9, 1.15, 8)
+          m.tube(cream, [0, 2.0, 0], 0.58, 2.4, 0.58, 12)
+          for (const y of [0.85, 3.15]) m.tube(brass, [0, y, 0], 0.72, 0.22, 0.72, 12)
+          m.box(red, [0, 2.0, 0.56], [0.72, 0.32, 0.12])
+        })
         place(
           13,
           -9,
@@ -235,11 +262,11 @@ export function buildDistrict(id: IslandId, open: boolean) {
         )
         break
       case 'education': {
-        const main = place(0, -12, 6.55, (m) => lodge(m, 13, 10, 8.82, '#e7ac79', teal))
+        const main = placeFixed(0, -12, 6.55, (m) => lodge(m, 13, 10, 8.82, '#e7ac79', teal))
         m.at([main.x, 0, main.z], 0, () => clockTower(m))
         const pillarZ = main.z + 7.51
         for (const s of [-1, 1]) {
-          place(s * 11.45, -13, 5.07, (m) => lodge(m, 9.8, 8, 5.5, cream, teal))
+          placeFixed(s * 11.45, -13, 5.07, (m) => lodge(m, 9.8, 8, 5.5, cream, teal))
           for (let i = 0; i < 2; i++) {
             const x = main.x + s * (1.98 + i * 3.61)
             m.tube(cream, [x, 3.5, pillarZ], 0.46, 7, 0.34)
@@ -254,7 +281,7 @@ export function buildDistrict(id: IslandId, open: boolean) {
       }
       case 'experience':
         for (let i = -1; i <= 1; i++) {
-          place(
+          placeFixed(
             i * 10.72,
             -13 + Math.abs(i) * 1.25,
             5.41,
@@ -267,10 +294,10 @@ export function buildDistrict(id: IslandId, open: boolean) {
             -i * 0.15,
           )
         }
-        place(13, 0, 2.85, (m) => stall(m, brass), -0.65)
+        place(19.5, -4.5, 2.85, (m) => stall(m, brass), -0.9)
         break
       case 'secret':
-        place(0, -10, 7.52, observatory)
+        placeFixed(0, -10, 7.52, observatory)
         for (const s of [-1, 1])
           place(s * 14, -5, 1.62, (m) => {
             m.tube(iron, [0, 2, 0], 1.78, 4, 0.79, 8)
@@ -279,11 +306,11 @@ export function buildDistrict(id: IslandId, open: boolean) {
           })
         break
     }
-    // Service yards sit outside the through lanes, even in the stunt districts.
+    // Service yards tucked cleanly at the plaza edges outside through lanes.
     for (const s of [-1, 1])
       place(
-        s * 21,
-        2,
+        s * 19.0,
+        0.2,
         2.02,
         (m) => {
           crate(m, 0, 0)

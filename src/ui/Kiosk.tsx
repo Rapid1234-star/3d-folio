@@ -3,6 +3,7 @@ import { journal, projects } from '../contentMatrix'
 import { ISLANDS, type SectionId } from '../game/config'
 import { currentUi, live, useStore } from '../store'
 import { Icon } from './Icon'
+import { ObservatoryTerminal } from './ObservatoryTerminal'
 import './kiosk.css'
 
 function Pin() {
@@ -60,19 +61,7 @@ function Carousel() {
 }
 
 function Highlights({ id }: { id: SectionId }) {
-  const sparks = useStore(s => s.sparks)
-  const awards = useStore(s => s.achievements.length)
-  const bestLap = useStore(s => s.bestLap)
-  const bestAir = useStore(s => s.bestAir)
-  if (id === 'secret') {
-    return (
-      <section>
-        <h3>Valley stats</h3>
-        <p>{sparks} sparks · {awards} achievements · Best air {bestAir.toFixed(1)}s{bestLap !== null ? ` · Best lap ${(bestLap / 1000).toFixed(2)}s` : ''}</p>
-        <small>Built procedurally in React Three Fiber · Web Audio synth</small>
-      </section>
-    )
-  }
+  if (id === 'secret') return <ObservatoryTerminal compact />
   if (id === 'projects') return <Carousel />
   return journal(id).blocks.map(b => <section key={b.title}>
     <h3>{b.href ? <a href={b.href} target="_blank" rel="noreferrer">{b.title} ↗</a> : b.title}</h3>

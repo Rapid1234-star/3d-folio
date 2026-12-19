@@ -5,8 +5,8 @@ import { BOOST_PADS, CHECKPOINTS, CIRCUIT_N, GAP, TRACK_W, TRACK_Y, bank, ptAt, 
 import { G, glow, toon } from './materials'
 import { car, PAD_SECONDS } from './carPhysics'
 import { CarModel } from './Car'
-import { GHOST_STRIDE, ghost, updateLift, updateRace } from './raceControl'
-import { currentUi, useStore } from '../store'
+import { GHOST_STRIDE, ghost, openGhost, updateLift, updateRace } from './raceControl'
+import { currentUi, live, useStore } from '../store'
 import { sfx } from '../audio'
 import { Label } from './props'
 import { Skyline } from './Skyline'
@@ -91,10 +91,11 @@ function GhostCar() {
   const custom = useMemo(() => ({ body: '#9ff3ff', accent: '#ffffff', wheels: 'classic' as const, decal: 'none' as const }), [])
   useFrame(() => {
     const g = ref.current!
-    const d = ghost.data
-    const f = ghost.t * 20
+    const active = live.activeRaceSpec === 'open' ? openGhost : ghost
+    const d = active.data
+    const f = active.t * 20
     const a = Math.floor(f) * GHOST_STRIDE, b = a + GHOST_STRIDE
-    g.visible = ghost.active && useStore.getState().race.phase === 'running' && b < d.length
+    g.visible = active.active && useStore.getState().race.phase === 'running' && b < d.length
     if (!g.visible) return
     const k = f % 1
     const mix = (n: number) => THREE.MathUtils.lerp(d[a + n], d[b + n], k)

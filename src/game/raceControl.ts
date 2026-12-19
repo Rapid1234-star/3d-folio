@@ -4,12 +4,16 @@ import { cine, snapCamera } from './CameraRig'
 import { CAR_RADIUS, FALL_Y, LAPS } from './config'
 import { PADS, SPAWN } from './worldData'
 import { currentUi, live, useStore } from '../store'
-import { ghost, saveGhost } from '../persistence/progress'
+import { ghost, openGhost, saveGhost, saveOpenGhost } from '../persistence/progress'
 import { sfx } from '../audio'
 
 /** Time-trial state machine. Called every frame from <RaceController/>. */
 
-export { ghost, GHOST_STRIDE } from '../persistence/progress'
+export { ghost, openGhost, GHOST_STRIDE } from '../persistence/progress'
+
+function activeGhost() {
+  return live.activeRaceSpec === 'open' ? openGhost : ghost
+}
 
 const rt = {
   startAt: 0,
@@ -46,12 +50,15 @@ export function resetDrive() {
 function recordFrame() {
   const road = roadSample(car.x, car.z)
   const tilt = car.grounded ? Math.atan(road.slope * (road.nx * Math.cos(car.h) - road.nz * Math.sin(car.h))) : 0
-  ghost.rec.push(car.x, car.y, car.z, car.h, car.pitch, car.roll + tilt)
+  activeGhost().rec.push(car.x, car.y, car.z, car.h, car.pitch, car.roll + tilt)
 }
 
 export function startRace() {
   registerCircuit()
   const st = useStore.getState()
+  // Lock spec & circuit condition atomically at countdown start so mid-race swaps are impossible.
+  live.activeRaceSpec = st.raceSpec
+  live.activeCircuitCondition = st.circuitCondition
   rt.lift = 0
   cine.active = false
   st.setMode('circuit')
@@ -66,9 +73,12 @@ export function startRace() {
   live.lapMs = 0
   rt.nextCp = 0
   rt.lastBeep = 4
-  ghost.rec = []
-  ghost.active = ghost.data.length > 0
-  ghost.t = 0
+  const g = activeGhost()
+  const other = live.activeRaceSpec === 'open' ? ghost : openGhost
+  other.active = false
+  g.rec = []
+  g.active = g.data.length > 0
+  g.t = 0
 }
 
 export function exitRace(immediate = false) {
@@ -82,6 +92,7 @@ export function exitRace(immediate = false) {
   snapCamera()
   live.respawnFlash = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1
   ghost.active = false
+  openGhost.active = false
   st.setRace({ phase: 'idle', lap: 1, cp: 0, lapTimes: [], total: 0 })
 }
 
@@ -138,7 +149,7 @@ export function updateRace(dt: number) {
       rt.startAt = performance.now()
       rt.lapStart = rt.startAt
       rt.recAcc = 0
-      ghost.t = 0
+      activeGhost().t = 0
       recordFrame()
       st.setRace({ phase: 'running' })
     }
@@ -156,7 +167,7 @@ export function updateRace(dt: number) {
     rt.recAcc -= 0.05
     recordFrame()
   }
-  ghost.t = live.lapMs / 1000
+  activeGhost().t = live.lapMs / 1000
 
   // checkpoints
   const tp = targetPoint(rt.nextCp)
@@ -174,15 +185,17 @@ export function updateRace(dt: number) {
       // finish line: lap complete
       const lapMs = now - rt.lapStart
       const lapTimes = [...race.lapTimes, lapMs]
-      if (lapMs < ghost.lapBest) {
-        ghost.lapBest = lapMs
-        ghost.data = ghost.rec.slice()
-        ghost.active = true
-        saveGhost()
+      const g = activeGhost()
+      if (lapMs < g.lapBest) {
+        g.lapBest = lapMs
+        g.data = g.rec.slice()
+        g.active = true
+        if (live.activeRaceSpec === 'open') saveOpenGhost()
+        else saveGhost()
       }
-      ghost.rec = []
+      g.rec = []
       recordFrame()
-      ghost.t = 0
+      g.t = 0
       rt.nextCp = 0
       rt.lapStart = now
       rt.recAcc = 0
@@ -191,7 +204,7 @@ export function updateRace(dt: number) {
         placeCar(tp.x, TRACK_Y, tp.z, tp.h)
         live.countdown = 0.01
         st.setRace({ lapTimes, cp: 0 })
-        st.finishRace(now - rt.startAt, Math.min(...lapTimes))
+        st.finishRace(now - rt.startAt, Math.min(...lapTimes), live.activeRaceSpec)
         sfx.deliver()
       } else {
         st.setRace({ lap: race.lap + 1, cp: 0, lapTimes })

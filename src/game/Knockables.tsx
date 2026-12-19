@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import type { Group } from 'three'
+import * as T from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { placeBeside, roadClearance } from './roads'
 import { terrainHeight } from './terrainData'
 import { car } from './carPhysics'
@@ -49,8 +50,73 @@ const SPOTS: PropDef[] = RAW_SPECS.map((spec, i) => {
   return { kind: spec.kind, x: p.x, z: p.z, y: terrainHeight(p.x, p.z), quip: QUIPS[i % QUIPS.length] }
 }).filter((p) => roadClearance(p.x, p.z) >= 2.0)
 
+function paintGeo(raw: T.BufferGeometry, hex: string, x = 0, y = 0, z = 0) {
+  const g = raw.index ? raw.toNonIndexed() : raw.clone()
+  g.deleteAttribute('uv')
+  g.translate(x, y, z)
+  if (!g.attributes.normal) g.computeVertexNormals()
+  const c = new T.Color(hex)
+  const n = g.attributes.position.count
+  const cols = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) { cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b }
+  g.setAttribute('color', new T.BufferAttribute(cols, 3))
+  raw.dispose()
+  return g
+}
+
+function buildPropGeo(kind: PropKind): T.BufferGeometry {
+  let parts: T.BufferGeometry[]
+  if (kind === 'cone') {
+    parts = [
+      paintGeo(new T.BoxGeometry(0.72, 0.12, 0.72), '#2a243d', 0, 0.06, 0),
+      paintGeo(new T.ConeGeometry(0.28, 0.92, 8), '#ff6f48', 0, 0.56, 0),
+      paintGeo(new T.CylinderGeometry(0.17, 0.21, 0.16, 8), '#fff6e0', 0, 0.52, 0),
+    ]
+  } else if (kind === 'barrel') {
+    parts = [
+      paintGeo(new T.CylinderGeometry(0.38, 0.38, 1.12, 10), '#2b8fa3', 0, 0.56, 0),
+      paintGeo(new T.CylinderGeometry(0.40, 0.40, 0.16, 10), '#ffd166', 0, 0.56, 0),
+    ]
+  } else if (kind === 'hazard') {
+    parts = [
+      paintGeo(new T.CylinderGeometry(0.42, 0.42, 1.16, 10), '#e84a45', 0, 0.58, 0),
+      paintGeo(new T.CylinderGeometry(0.44, 0.44, 0.16, 10), '#ffd166', 0, 0.72, 0),
+      paintGeo(new T.CylinderGeometry(0.44, 0.44, 0.14, 10), '#2b2140', 0, 0.42, 0),
+    ]
+  } else if (kind === 'mailbox') {
+    parts = [
+      paintGeo(new T.CylinderGeometry(0.09, 0.11, 1.1, 8), '#6b4436', 0, 0.55, 0),
+      paintGeo(new T.BoxGeometry(0.46, 0.36, 0.68), '#e85b49', 0, 1.18, 0),
+      paintGeo(new T.BoxGeometry(0.06, 0.24, 0.12), '#ffd166', 0.26, 1.24, 0),
+    ]
+  } else {
+    parts = [
+      paintGeo(new T.BoxGeometry(0.96, 0.96, 0.96), '#c48a52', 0, 0.48, 0),
+      paintGeo(new T.BoxGeometry(1.02, 0.16, 1.02), '#7d4f2d', 0, 0.48, 0),
+    ]
+  }
+  const merged = mergeGeometries(parts, false)!
+  parts.forEach((p) => p.dispose())
+  return merged
+}
+
+const propGeos: Record<PropKind, T.BufferGeometry> = {
+  cone: buildPropGeo('cone'),
+  crate: buildPropGeo('crate'),
+  barrel: buildPropGeo('barrel'),
+  mailbox: buildPropGeo('mailbox'),
+  hazard: buildPropGeo('hazard'),
+}
+const sharedPropMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 })
+const KINDS: PropKind[] = ['cone', 'crate', 'barrel', 'mailbox', 'hazard']
+const KIND_INDICES: Record<PropKind, number[]> = {
+  cone: [], crate: [], barrel: [], mailbox: [], hazard: [],
+}
+SPOTS.forEach((s, i) => KIND_INDICES[s.kind].push(i))
+
 interface BodyState {
   active: boolean
+  hidden: boolean
   age: number
   x: number; y: number; z: number
   vx: number; vy: number; vz: number
@@ -58,55 +124,14 @@ interface BodyState {
   vrx: number; vrz: number
 }
 
-function PropModel({ kind }: { kind: PropKind }) {
-  if (kind === 'cone') {
-    return (
-      <>
-        <mesh position={[0, 0.06, 0]} castShadow><boxGeometry args={[0.72, 0.12, 0.72]} /><meshStandardMaterial color="#2a243d" roughness={0.85} /></mesh>
-        <mesh position={[0, 0.56, 0]} castShadow><coneGeometry args={[0.28, 0.92, 8]} /><meshStandardMaterial color="#ff6f48" roughness={0.55} /></mesh>
-        <mesh position={[0, 0.52, 0]}><cylinderGeometry args={[0.17, 0.21, 0.16, 8]} /><meshStandardMaterial color="#fff6e0" roughness={0.5} /></mesh>
-      </>
-    )
-  }
-  if (kind === 'barrel') {
-    return (
-      <>
-        <mesh position={[0, 0.56, 0]} castShadow><cylinderGeometry args={[0.38, 0.38, 1.12, 10]} /><meshStandardMaterial color="#2b8fa3" roughness={0.6} /></mesh>
-        <mesh position={[0, 0.56, 0]}><cylinderGeometry args={[0.40, 0.40, 0.16, 10]} /><meshStandardMaterial color="#ffd166" roughness={0.5} /></mesh>
-      </>
-    )
-  }
-  if (kind === 'hazard') {
-    return (
-      <>
-        <mesh position={[0, 0.58, 0]} castShadow><cylinderGeometry args={[0.42, 0.42, 1.16, 10]} /><meshStandardMaterial color="#e84a45" roughness={0.48} /></mesh>
-        <mesh position={[0, 0.72, 0]}><cylinderGeometry args={[0.44, 0.44, 0.16, 10]} /><meshStandardMaterial color="#ffd166" emissive="#ff9f40" emissiveIntensity={0.45} roughness={0.4} /></mesh>
-        <mesh position={[0, 0.42, 0]}><cylinderGeometry args={[0.44, 0.44, 0.14, 10]} /><meshStandardMaterial color="#2b2140" roughness={0.8} /></mesh>
-      </>
-    )
-  }
-  if (kind === 'mailbox') {
-    return (
-      <>
-        <mesh position={[0, 0.55, 0]} castShadow><cylinderGeometry args={[0.09, 0.11, 1.1, 8]} /><meshStandardMaterial color="#6b4436" roughness={0.9} /></mesh>
-        <mesh position={[0, 1.18, 0]} castShadow><boxGeometry args={[0.46, 0.36, 0.68]} /><meshStandardMaterial color="#e85b49" roughness={0.55} /></mesh>
-        <mesh position={[0.26, 1.24, 0]}><boxGeometry args={[0.06, 0.24, 0.12]} /><meshStandardMaterial color="#ffd166" /></mesh>
-      </>
-    )
-  }
-  return (
-    <>
-      <mesh position={[0, 0.48, 0]} castShadow><boxGeometry args={[0.96, 0.96, 0.96]} /><meshStandardMaterial color="#c48a52" roughness={0.85} /></mesh>
-      <mesh position={[0, 0.48, 0]}><boxGeometry args={[1.02, 0.16, 1.02]} /><meshStandardMaterial color="#7d4f2d" roughness={0.9} /></mesh>
-    </>
-  )
-}
+const dummy = new T.Object3D()
 
 export function Knockables() {
-  const refs = useRef<(Group | null)[]>([])
+  const meshRefs = useRef<Partial<Record<PropKind, T.InstancedMesh | null>>>({})
   const bodies = useMemo<BodyState[]>(() => SPOTS.map((s) => ({
-    active: false, age: 0, x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, vrx: 0, vrz: 0,
+    active: false, hidden: false, age: 0, x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, vrx: 0, vrz: 0,
   })), [])
+  const initialized = useRef(false)
   const monumentTimer = useRef(0)
   const monumentLatched = useRef(false)
 
@@ -114,12 +139,12 @@ export function Knockables() {
     const st = useStore.getState()
     if (st.mode !== 'hub' || currentUi(st).simFrozen) return
     const dt = Math.min(0.05, delta)
+    let dirty = !initialized.current
+    initialized.current = true
 
     for (let i = 0; i < SPOTS.length; i++) {
       const spot = SPOTS[i]
       const b = bodies[i]
-      const g = refs.current[i]
-      if (!g) continue
       if (!b.active) {
         if (Math.abs(car.speed) > 6 && Math.hypot(car.x - spot.x, car.z - spot.z) < 2.35 && car.y < spot.y + 2.5) {
           b.active = true
@@ -135,17 +160,17 @@ export function Knockables() {
           if (spot.kind === 'hazard') {
             triggerExplosion(spot.x, spot.y, spot.z, '#ff6854')
             st.toast('BOOM! Hazard barrel cleared.')
-            g.visible = false
+            b.hidden = true
           } else {
             triggerExplosion(spot.x, spot.y, spot.z, spot.kind === 'barrel' ? '#45b8cc' : '#e0a56b')
             st.toast(spot.quip)
           }
           sfx.bump()
+          dirty = true
         }
-        g.position.set(spot.x, spot.y, spot.z)
-        g.rotation.set(0, i * 0.5, 0)
         continue
       }
+      dirty = true
       b.age += dt
       if (b.age < 4.5) {
         b.vy -= 26 * dt
@@ -156,21 +181,39 @@ export function Knockables() {
         if (b.y < floor) {
           b.y = floor
           b.vy = Math.abs(b.vy) * 0.36
-          b.vx *= 0.72
-          b.vz *= 0.72
-          b.vrx *= 0.72
-          b.vrz *= 0.72
+          b.vx *= 0.72; b.vz *= 0.72
+          b.vrx *= 0.72; b.vrz *= 0.72
         }
         b.rx += b.vrx * dt
         b.rz += b.vrz * dt
-        g.position.set(b.x, b.y, b.z)
-        g.rotation.set(b.rx, i * 0.5, b.rz)
       } else if (Math.hypot(car.x - spot.x, car.z - spot.z) > 4.5) {
         b.active = false
+        b.hidden = false
         b.age = 0
-        g.visible = true
-        g.position.set(spot.x, spot.y, spot.z)
-        g.rotation.set(0, i * 0.5, 0)
+        b.x = spot.x; b.y = spot.y; b.z = spot.z
+        b.rx = 0; b.rz = 0
+      }
+    }
+
+    if (dirty) {
+      for (const kind of KINDS) {
+        const m = meshRefs.current[kind]
+        const idxs = KIND_INDICES[kind]
+        if (!m || !idxs.length) continue
+        idxs.forEach((spotIdx, localIdx) => {
+          const b = bodies[spotIdx]
+          if (b.hidden) {
+            dummy.position.set(0, -999, 0)
+            dummy.scale.setScalar(0.0001)
+          } else {
+            dummy.position.set(b.x, b.y, b.z)
+            dummy.rotation.set(b.rx, spotIdx * 0.5, b.rz)
+            dummy.scale.setScalar(1)
+          }
+          dummy.updateMatrix()
+          m.setMatrixAt(localIdx, dummy.matrix)
+        })
+        m.instanceMatrix.needsUpdate = true
       }
     }
 
@@ -190,10 +233,14 @@ export function Knockables() {
 
   return <>
     <Explosions />
-    {SPOTS.map((spot, i) => (
-      <group key={i} ref={(el) => { refs.current[i] = el }} position={[spot.x, spot.y, spot.z]}>
-        <PropModel kind={spot.kind} />
-      </group>
+    {KINDS.map((kind) => KIND_INDICES[kind].length > 0 && (
+      <instancedMesh
+        key={kind}
+        ref={(el) => { meshRefs.current[kind] = el }}
+        args={[propGeos[kind], sharedPropMat, KIND_INDICES[kind].length]}
+        castShadow
+        frustumCulled={false}
+      />
     ))}
   </>
 }

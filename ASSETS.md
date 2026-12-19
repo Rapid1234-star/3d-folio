@@ -30,6 +30,13 @@ Only CC0 / permissive licenses are allowed. Nothing is copied from any other por
 ## Model sourcing — 2026-12-17
 The Kenney Nature Kit download site was unreachable during implementation. No third-party GLB, texture pack, or character rig was imported. There are no glTF files to compress. The valley uses shared vertex buffers, culling tiles, batched meshes and instancing instead.
 
+## Official unmodified brand marks (`public/logos/`)
+Loaded unmodified as local SVGs into one shared atlas plaque mesh (`src/game/LogoPlaques.tsx`); trademark rights remain with their respective owners.
+| File | Source |
+| --- | --- |
+| `github.svg`, `n8n.svg`, `typescript.svg`, `react.svg`, `python.svg`, `google.svg`, `meta.svg` | `cdn.jsdelivr.net/npm/simple-icons@latest/icons/` |
+| `linkedin.svg`, `playwright.svg`, `azure.svg` | `cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/` |
+
 ## Optional CC0 packs (not used yet)
 If external models are added later, log them here BEFORE committing:
 `name | author | URL | license (must be CC0) | date added`

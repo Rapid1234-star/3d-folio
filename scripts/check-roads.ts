@@ -120,6 +120,31 @@ for (let i = 0; i < spokes.length; i++) {
   }
 }
 
+// Building front-door clearance check across districts (ensures no secondary prop blocks entrances/crane base).
+const DOOR_CONES: { id: IslandId; x: number; z: number; r: number; label: string }[] = [
+  { id: 'skills', x: 20.7, z: -6.8, r: 2.6, label: 'skills orange lodge door' },
+  { id: 'projects', x: 18.0, z: -7.6, r: 2.6, label: 'projects crane base' },
+  { id: 'experience', x: 10.7, z: -5.2, r: 2.6, label: 'experience right lodge door' },
+  { id: 'about', x: 0, z: 0.4, r: 2.4, label: 'about lighthouse door' },
+  { id: 'education', x: 0, z: -1.6, r: 1.6, label: 'education portico' },
+  { id: 'contact', x: -5, z: -2.8, r: 2.6, label: 'contact lodge door' },
+  { id: 'resume', x: 0, z: -4.8, r: 2.6, label: 'resume mill door' },
+  { id: 'secret', x: 0, z: -0.6, r: 2.8, label: 'observatory door' },
+]
+for (const door of DOOR_CONES) {
+  const town = ISLANDS[door.id]
+  const yaw = districtYaw(door.id)
+  const dx = town.x + door.x * Math.cos(yaw) + door.z * Math.sin(yaw)
+  const dz = town.z + door.z * Math.cos(yaw) - door.x * Math.sin(yaw)
+  for (const c of circles) {
+    if (c.onRoad || !c.name.startsWith(`${door.id}#`)) continue
+    // Ignore the building itself (large radius > 4m)
+    if (c.r > 4.0) continue
+    const gap = Math.hypot(c.x - dx, c.z - dz) - c.r
+    if (gap < door.r) failures.push(`door blocked: ${door.label} by ${c.name} (${gap.toFixed(2)}m < ${door.r.toFixed(1)}m)`)
+  }
+}
+
 // Garden clearance & grounding check
 VALLEY_GARDENS.forEach((g, i) => {
   const clr = roadClearance(g.x, g.z)

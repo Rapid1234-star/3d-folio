@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore, type Quality } from '../store'
 import { SECTION_ORDER } from '../game/config'
 import { initAudio, setMuted } from '../audio'
-import { snapCamera } from '../game/CameraRig'
+import { startIntroOrbit } from '../game/CameraRig'
 import { FastNav, Panel, ResetButton, SectionOverlay } from './Panels'
 import { Icon } from './Icon'
 import { isTouchDevice } from './hooks'
@@ -15,7 +15,7 @@ function Graphics() {
   const mode = useStore(s => s.qualityMode)
   const tier = useStore(s => s.quality)
   const software = useStore(s => s.software)
-  return <label className="sel">Graphics
+  return <label className="sel" onClick={(e) => e.stopPropagation()}>Graphics
     <select disabled={software} value={software ? 'low' : mode === 'auto' ? 'auto' : tier}
       onChange={({ target: { value } }) => value === 'auto'
         ? useStore.getState().setQualityMode('auto') : useStore.getState().setQuality(value as Quality)}>
@@ -39,25 +39,26 @@ export function Loader() {
     if (!ready) return
     initAudio()
     setMuted(useStore.getState().muted)
-    snapCamera()
+    startIntroOrbit()
     useStore.getState().start()
   }
 
   return (
-    <main className="start start-screen" aria-label="Start Sky Courier">
+    <main
+      className={`start start-screen ${ready ? 'ready' : ''}`}
+      aria-label="Start Sky Courier"
+      onClick={() => { if (ready) start() }}
+    >
       <div className="start-right">
         <button
           ref={cta}
           className={`cta start-cta ${ready ? 'ready' : ''}`}
           disabled={!ready}
-          onClick={start}
+          onClick={(e) => { e.stopPropagation(); start() }}
           aria-label={ready ? `Start Sky Courier${lit ? `, ${lit} of ${SECTION_ORDER.length} lit` : ''}` : `Loading valley ${percent} percent`}
         >
           {ready ? (
-            <>
-              <span>{touch ? 'TAP TO' : 'CLICK TO'}<br />START</span>
-              {lit > 0 && <small>{lit}/{SECTION_ORDER.length} lit</small>}
-            </>
+            <span className="chalk-text">{touch ? 'TAP TO' : 'CLICK TO'}<br />START</span>
           ) : (
             <span className="start-loading-label" role="status" aria-live="polite">
               LOADING<br />{percent}%
@@ -65,14 +66,27 @@ export function Loader() {
           )}
         </button>
 
+        {ready && lit > 0 && (
+          <span className="start-progress-pill" aria-hidden="true">
+            {lit}/{SECTION_ORDER.length} LIT
+          </span>
+        )}
+
         {!ready && (
           <div className="milestone" aria-hidden="true">
             <progress max={100} value={percent} />
           </div>
         )}
 
-        <svg className="start-arrow" viewBox="0 0 76 34" aria-hidden="true">
-          <path d="M70 8 Q38 1 8 24 M8 24 L21 25 M8 24 L13 12" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+        <svg className="start-arrow" viewBox="0 0 80 34" aria-hidden="true">
+          <path
+            d="M72 7 Q40 2 8 23 M8 23 L22 25 M8 23 L14 11"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
 
         <button
@@ -80,11 +94,11 @@ export function Loader() {
           aria-label={muted ? 'Unmute sound' : 'Mute sound'}
           onClick={(e) => { e.stopPropagation(); useStore.getState().toggleMute() }}
         >
-          <Icon name={muted ? 'muted' : 'sound'} size={22} />
+          <Icon name={muted ? 'muted' : 'sound'} size={20} />
         </button>
       </div>
 
-      <div className="start-corners">
+      <div className="start-corners" onClick={(e) => e.stopPropagation()}>
         <button className="corner-link" disabled={!ready} onClick={() => useStore.getState().setFastNav(true)}>
           Browse without driving
         </button>

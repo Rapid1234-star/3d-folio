@@ -18,6 +18,8 @@ import { ROADS, placeBeside, pointAt, tangentAt } from './roads'
 import { PAD_SECONDS } from './carPhysics'
 import { PlazaLetters } from './PlazaLetters'
 import { Knockables } from './Knockables'
+import { LogoPlaques } from './LogoPlaques'
+import { SkyCircuitProjection } from './SkyCircuitProjection'
 import { LAKE, smooth, terrainHeight } from './terrainData'
 
 const lift = PADS.find(p => p.kind === 'race')!
@@ -117,112 +119,151 @@ function BigBeam() {
   )
 }
 
-/** Plays the Dawn Tower → Sky Lift power-up lore cinematic once the 7th overlay closes (or via replay). */
+let skipPowerUpRequested = false
+export function skipPowerUpCutscene() {
+  if (!live.powerUpActive) return false
+  skipPowerUpRequested = true
+  return true
+}
+
+/** First-time-only Dawn Tower -> Sky Circuit power-up cinematic (replayable from Dawn Monument). */
 function Celebration() {
   const pending = useStore((s) => s.celebrate)
+  const replay = useStore((s) => s.replayPowerUp)
   const elapsed = useRef(0)
+  const isReplay = useRef(false)
   const announced = useRef(false)
-  const confetti = useRef<THREE.InstancedMesh>(null)
+  const pillar = useRef<THREE.Mesh>(null)
+  const shock = useRef<THREE.Mesh>(null)
   const arc = useRef<THREE.Mesh>(null)
-  const pulse = useRef<THREE.Mesh>(null)
+  const confetti = useRef<THREE.InstancedMesh>(null)
   const obj = useMemo(() => new THREE.Object3D(), [])
   const arcGeo = useMemo(() => {
     const start = new THREE.Vector3(0, 13.5, 0)
     const end = new THREE.Vector3(lift.x, 10.8, lift.z)
-    const mid = start.clone().lerp(end, 0.5).add(new THREE.Vector3(0, 9.5, 0))
-    const curve = new THREE.QuadraticBezierCurve3(start, mid, end)
-    return new THREE.TubeGeometry(curve, 32, 0.34, 8, false)
+    const mid = start.clone().lerp(end, 0.5).add(new THREE.Vector3(0, 11.5, 0))
+    return new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(start, mid, end), 28, 0.36, 8, false)
   }, [])
   useEffect(() => () => arcGeo.dispose(), [arcGeo])
+
+  const endCutscene = () => {
+    const st = useStore.getState()
+    elapsed.current = 0
+    skipPowerUpRequested = false
+    live.powerUpActive = false
+    if (st.mode === 'hub') live.countdown = 0
+    cine.active = false
+    if (pillar.current) pillar.current.visible = false
+    if (shock.current) shock.current.visible = false
+    if (arc.current) arc.current.visible = false
+    if (confetti.current) confetti.current.visible = false
+    if (!isReplay.current && !st.seenPowerUp) st.setSeenPowerUp(true)
+    if (!announced.current) {
+      announced.current = true
+      st.showBanner('SKYLINE CIRCUIT ONLINE', 'Sky Lift powered on Dawn Plaza')
+    }
+  }
 
   useFrame((_, dt) => {
     const mesh = confetti.current!
     const st = useStore.getState()
     const ui = currentUi(st)
     if (ui.simFrozen) return
-    if (pending && ui.mode === 'playing' && st.mode === 'hub') {
-      st.setCelebrate(false)
+    const wantStart = (pending && !st.seenPowerUp) || replay
+    if (pending && st.seenPowerUp && !replay) st.setCelebrate(false)
+    if (wantStart && ui.mode === 'playing' && st.mode === 'hub') {
+      isReplay.current = replay
+      if (pending) st.setCelebrate(false)
+      if (replay) st.setReplayPowerUp(false)
       announced.current = false
+      skipPowerUpRequested = false
       sfx.beacon()
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        st.showBanner('SKY LIFT UNLOCKED', 'Head west on Dawn Plaza to race the Skyline Circuit')
+        if (!isReplay.current) st.setSeenPowerUp(true)
+        st.showBanner('SKYLINE CIRCUIT ONLINE', 'Sky Lift powered on Dawn Plaza')
         return
       }
       cine.active = true
-      live.countdown = 6.8
-      cine.k = 2.4
-      elapsed.current = .001
+      live.powerUpActive = true
+      live.countdown = 4.8
+      cine.k = 2.6
+      elapsed.current = 0.001
       mesh.visible = true
       const palette = ALL_ISLANDS.map(t => new THREE.Color(t.accent))
       for (let i = 0; i < mesh.count; i++) mesh.setColorAt(i, palette[i % palette.length])
       mesh.instanceColor!.needsUpdate = true
     }
     if (!elapsed.current) return
-    elapsed.current += Math.min(dt, .06)
-    const t = elapsed.current
-    if (t >= 6.8 || !allDelivered() || st.mode !== 'hub') {
-      elapsed.current = 0
-      if (st.mode === 'hub') live.countdown = 0
-      mesh.visible = cine.active = false
-      if (arc.current) arc.current.visible = false
-      if (pulse.current) pulse.current.visible = false
+    if (skipPowerUpRequested || !allDelivered() || st.mode !== 'hub') {
+      endCutscene()
       return
     }
-    if (t < 2.2) {
-      // Beat 1: orbit the newly lit Dawn Beacon spire.
-      cine.pos.set(Math.sin(t * .75 - .8) * 54, 24 + t * 3, Math.cos(t * .75 - .8) * 54)
-      cine.look.set(0, 18, 0)
-    } else if (t < 5.0) {
-      // Beat 2: sweep along the glowing energy conduit straight from the tower into the Sky Lift gantry!
-      const u = smooth(2.2, 4.4, t)
-      const tx = THREE.MathUtils.lerp(0, lift.x, u)
-      const tz = THREE.MathUtils.lerp(0, lift.z, u)
-      cine.pos.set(tx + 14, 19 - u * 4, tz + 32 - u * 6)
-      cine.look.set(tx, 11, tz)
-      if (!announced.current && t >= 4.2) {
+    elapsed.current += Math.min(dt, 0.06)
+    const t = elapsed.current
+    if (t >= 4.8) {
+      endCutscene()
+      return
+    }
+    if (t < 1.7) {
+      const k = smooth(0, 1.7, t)
+      cine.pos.set(Math.sin(t * 0.45 - 0.5) * (58 + k * 24), 22 + k * 54, Math.cos(t * 0.45 - 0.5) * (58 + k * 24))
+      cine.look.set(0, 16 + k * 70, -k * 6)
+    } else if (t < 3.4) {
+      const k = smooth(1.7, 3.4, t)
+      cine.pos.set(Math.sin(0.28 + k * 0.4) * 96, 86 + k * 14, Math.cos(0.28 + k * 0.4) * 96)
+      cine.look.set(0, 86 - k * 22, -6)
+      if (!announced.current && t >= 2.2) {
         announced.current = true
-        st.showBanner('SKY LIFT UNLOCKED', 'Head west on Dawn Plaza to race the Skyline Circuit')
+        st.showBanner('SKYLINE CIRCUIT ONLINE', 'Sky Lift powered on Dawn Plaza')
         sfx.ring()
       }
     } else {
-      // Beat 3: brief hold showing the powered Sky Lift archway.
-      cine.pos.set(lift.x + 12, 13, lift.z + 24)
-      cine.look.set(lift.x, 7, lift.z)
+      const k = smooth(3.4, 4.8, t)
+      cine.pos.set(THREE.MathUtils.lerp(28, lift.x + 14, k), THREE.MathUtils.lerp(42, 14, k), THREE.MathUtils.lerp(42, lift.z + 24, k))
+      cine.look.set(THREE.MathUtils.lerp(0, lift.x, k), THREE.MathUtils.lerp(18, 7, k), THREE.MathUtils.lerp(0, lift.z, k))
+    }
+    if (pillar.current) {
+      pillar.current.visible = t < 3.8
+      const rise = smooth(0, 1.2, t)
+      const fade = 1 - smooth(2.8, 3.8, t)
+      pillar.current.scale.set(1 + (1 - fade) * 0.6, rise, 1 + (1 - fade) * 0.6)
+      ;(pillar.current.material as THREE.MeshBasicMaterial).opacity = 0.72 * fade
+    }
+    if (shock.current) {
+      shock.current.visible = t >= 1.25 && t <= 3.5
+      const k = smooth(1.25, 3.2, t)
+      shock.current.scale.setScalar(8 + k * 78)
+      ;(shock.current.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.85
     }
     if (arc.current) {
-      arc.current.visible = t >= 1.9 && t <= 5.6
-      const fade = smooth(1.9, 2.5, t) * (1 - smooth(4.9, 5.6, t))
-      ;(arc.current.material as THREE.MeshBasicMaterial).opacity = fade * 0.92
-    }
-    if (pulse.current) {
-      pulse.current.visible = t >= 2.2 && t <= 4.6
-      const u = smooth(2.2, 4.4, t)
-      const px = THREE.MathUtils.lerp(0, lift.x, u)
-      const py = THREE.MathUtils.lerp(13.5, 10.8, u) + Math.sin(u * Math.PI) * 5.2
-      const pz = THREE.MathUtils.lerp(0, lift.z, u)
-      pulse.current.position.set(px, py, pz)
-      pulse.current.scale.setScalar(1.4 + Math.sin(t * 18) * 0.35)
+      arc.current.visible = t >= 2.6 && t <= 4.7
+      const fade = smooth(2.6, 3.1, t) * (1 - smooth(4.1, 4.7, t))
+      ;(arc.current.material as THREE.MeshBasicMaterial).opacity = fade * 0.9
     }
     for (let i = 0; i < mesh.count; i++) {
-      const u = Math.max(0, t - 0.5 - (i % 7) * .12)
+      const u = Math.max(0, t - 0.5 - (i % 7) * 0.1)
       const a = i * 2.39996, r = (10 + i % 29) * (1 - Math.exp(-2 * u))
       obj.position.set(Math.sin(a) * r, 22 + u * (12 + i % 13 - 7 * u), Math.cos(a) * r)
       obj.rotation.set(u * 8 + i, a, i + u * 5)
-      obj.scale.set(.56, .98, .08).multiplyScalar(Math.min(u * 7, 1))
+      obj.scale.set(0.56, 0.98, 0.08).multiplyScalar(Math.min(u * 7, 1))
       obj.updateMatrix()
       mesh.setMatrixAt(i, obj.matrix)
     }
     mesh.instanceMatrix.needsUpdate = true
   })
   return <>
+    <mesh ref={pillar} position={[0, 48, 0]} visible={false}>
+      <cylinderGeometry args={[2.2, 4.2, 92, 16, 1, true]} />
+      <meshBasicMaterial color="#6fffe9" transparent opacity={0.72} depthWrite={false} toneMapped={false} side={THREE.DoubleSide} />
+    </mesh>
+    <mesh ref={shock} position={[0, 88, -6]} rotation={[Math.PI / 2, 0, 0]} visible={false}>
+      <torusGeometry args={[1, 0.06, 6, 48]} />
+      <meshBasicMaterial color="#ffd86e" transparent opacity={0.85} depthWrite={false} toneMapped={false} />
+    </mesh>
     <mesh ref={arc} geometry={arcGeo} visible={false}>
       <meshBasicMaterial color="#72fff2" transparent opacity={0.9} depthWrite={false} toneMapped={false} />
     </mesh>
-    <mesh ref={pulse} visible={false}>
-      <icosahedronGeometry args={[1.1, 1]} />
-      <meshBasicMaterial color="#fff8c6" toneMapped={false} />
-    </mesh>
-    <instancedMesh ref={confetti} args={[G.box, undefined, 320]} visible={false} frustumCulled={false}>
+    <instancedMesh ref={confetti} args={[G.box, undefined, 240]} visible={false} frustumCulled={false}>
       <meshBasicMaterial />
     </instancedMesh>
   </>
@@ -579,8 +620,33 @@ export const BOOST_SPOTS = [
 })
 void placeBeside
 
+const boostBaseGeo = new THREE.PlaneGeometry(5.2, 5.2).rotateX(-Math.PI / 2)
+const boostChevGeo = new THREE.RingGeometry(0.9, 1.3, 3, 1, Math.PI / 6).rotateX(-Math.PI / 2)
+const boostBaseMat = glow('#1de8ff', 1.15, 0.72)
+const boostChevMat = glow('#e8ffff', 1.25, 0.9)
+
 function BoostPads() {
   const armed = useRef<boolean[]>(BOOST_SPOTS.map(() => true))
+  const baseRef = useRef<THREE.InstancedMesh>(null)
+  const chevRef = useRef<THREE.InstancedMesh>(null)
+  useEffect(() => {
+    const o = new THREE.Object3D()
+    BOOST_SPOTS.forEach((pad, i) => {
+      o.position.set(pad.x, pad.y + 0.08, pad.z)
+      o.rotation.set(0, pad.yaw, 0)
+      o.updateMatrix()
+      baseRef.current?.setMatrixAt(i, o.matrix)
+      const sx = Math.sin(pad.yaw), cz = Math.cos(pad.yaw)
+      ;[-1.2, 0, 1.2].forEach((off, j) => {
+        o.position.set(pad.x + sx * off, pad.y + 0.1, pad.z + cz * off)
+        o.rotation.set(0, pad.yaw, 0)
+        o.updateMatrix()
+        chevRef.current?.setMatrixAt(i * 3 + j, o.matrix)
+      })
+    })
+    if (baseRef.current) baseRef.current.instanceMatrix.needsUpdate = true
+    if (chevRef.current) chevRef.current.instanceMatrix.needsUpdate = true
+  }, [])
   useFrame(() => {
     const st = useStore.getState()
     if (st.mode !== 'hub' || currentUi(st).simFrozen) return
@@ -591,18 +657,8 @@ function BoostPads() {
     })
   })
   return <>
-    {BOOST_SPOTS.map((pad, i) => (
-      <group key={i} position={[pad.x, pad.y + 0.08, pad.z]} rotation={[0, pad.yaw, 0]}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} material={glow('#1de8ff', 1.15, 0.72)}>
-          <planeGeometry args={[5.2, 5.2]} />
-        </mesh>
-        {[-1.2, 0, 1.2].map((z) => (
-          <mesh key={z} position={[0, 0.02, z]} rotation={[-Math.PI / 2, 0, 0]} material={glow('#e8ffff', 1.25, 0.9)}>
-            <ringGeometry args={[0.9, 1.3, 3, 1, Math.PI / 6]} />
-          </mesh>
-        ))}
-      </group>
-    ))}
+    <instancedMesh ref={baseRef} args={[boostBaseGeo, boostBaseMat, BOOST_SPOTS.length]} frustumCulled={false} />
+    <instancedMesh ref={chevRef} args={[boostChevGeo, boostChevMat, BOOST_SPOTS.length * 3]} frustumCulled={false} />
   </>
 }
 
@@ -617,6 +673,8 @@ export function World() {
       <BoostPads />
       <PlazaLetters />
       <Knockables />
+      <LogoPlaques />
+      <SkyCircuitProjection />
       {ALL_ISLANDS.map((isl) => <Island key={isl.id} isl={isl} />)}
       {!open && <group position={[secret.x, secret.y, secret.z]}>
         <mesh position={[0, 2, 0]} material={glow('#afadff', 1.05, .27)}>

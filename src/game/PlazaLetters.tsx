@@ -1,6 +1,6 @@
-import { useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { ExtrudeGeometry, Group, MeshStandardMaterial, Shape, Vector2, MathUtils } from 'three'
+import { BoxGeometry, ExtrudeGeometry, Group, InstancedMesh, MeshStandardMaterial, Object3D, Shape, Vector2, MathUtils } from 'three'
 import { car } from './carPhysics'
 import { sfx } from '../audio'
 import { currentUi, useStore } from '../store'
@@ -32,6 +32,7 @@ const glyphs = Object.fromEntries(Object.entries(outlines).map(([key, [outer, ..
 const face = new MeshStandardMaterial({ color: '#fff2b6', roughness: 0.52 })
 const paints = ['#c2482d', '#167577'].map((color) => [face, new MeshStandardMaterial({ color })])
 const plinthMat = new MeshStandardMaterial({ color: '#2b2140', roughness: 0.85 })
+const plinthGeo = new BoxGeometry(1.05, 0.1, 0.72)
 
 interface DominoState {
   key: string
@@ -46,6 +47,7 @@ interface DominoState {
 
 export function PlazaLetters() {
   const root = useRef<Group>(null)
+  const plinthRef = useRef<InstancedMesh>(null)
   const awarded = useRef(false)
   const letters = useMemo<DominoState[]>(() => Array.from('AAYANDESAI', (key, i) => ({
     key,
@@ -57,6 +59,17 @@ export function PlazaLetters() {
     age: 0,
     chainArmed: false,
   })), [])
+  useLayoutEffect(() => {
+    const m = plinthRef.current
+    if (!m) return
+    const o = new Object3D()
+    letters.forEach(({ x }, i) => {
+      o.position.set(x, 0.11, 12)
+      o.updateMatrix()
+      m.setMatrixAt(i, o.matrix)
+    })
+    m.instanceMatrix.needsUpdate = true
+  }, [letters])
 
   useFrame((_, delta) => {
     const st = useStore.getState()
@@ -135,15 +148,15 @@ export function PlazaLetters() {
   })
 
   return (
-    <group ref={root} dispose={null}>
-      {letters.map(({ key, x }, i) => (
-        <group key={i} position={[x, 0.06, 12]}>
-          <mesh geometry={glyphs[key]} material={paints[Number(i >= 5)]} castShadow receiveShadow />
-          <mesh position={[0, 0.05, 0]} material={plinthMat}>
-            <boxGeometry args={[1.05, 0.1, 0.72]} />
-          </mesh>
-        </group>
-      ))}
+    <group dispose={null}>
+      <group ref={root}>
+        {letters.map(({ key, x }, i) => (
+          <group key={i} position={[x, 0.06, 12]}>
+            <mesh geometry={glyphs[key]} material={paints[Number(i >= 5)]} castShadow receiveShadow />
+          </group>
+        ))}
+      </group>
+      <instancedMesh ref={plinthRef} args={[plinthGeo, plinthMat, letters.length]} frustumCulled={false} />
     </group>
   )
 }

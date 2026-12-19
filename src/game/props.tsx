@@ -252,26 +252,38 @@ function useCardLayout(ref: React.RefObject<THREE.Sprite | null>, width: number,
       s.getWorldPosition(wp).applyMatrix4(camera.matrixWorldInverse)
       const d = (card.depth = -wp.z)
       const range = wp.length()
-      const opacity = smooth(d, 2, 6) * (1 - smooth(range, speech ? 31 : 52, speech ? 42 : 82))
+      const compact = size.height <= 520
+      let fade = 1
+      if (speech && compact) {
+        const shown = (s.userData.shownAt as number | undefined) ?? clock.elapsedTime
+        s.userData.shownAt = shown
+        fade = 1 - smooth(clock.elapsedTime - shown, 3.4, 4.2)
+      }
+      const opacity = smooth(d, 2, 6) * (1 - smooth(range, speech ? 31 : 52, speech ? 42 : 82)) * fade
       if (opacity < 0.03) continue
       // Keep captions below the HUD on approach; preserve world depth for occlusion.
       s.center.y = speech ? s.center.y : .5 + .52 * (1 - smooth(d, 9, 24))
       wp.applyMatrix4(camera.projectionMatrix)
       if (Math.abs(wp.x) > 1 || Math.abs(wp.y) > 1.2) continue
-      const max = Math.min(speech ? 268 : 212, size.width * (speech ? 0.7 : 0.46))
-      const px = (card.w = Math.min(max, Math.max(speech ? 202 : 128, (focal * card.width) / d)))
+      const max = Math.min(speech ? (compact ? 184 : 268) : 212, size.width * (speech ? (compact ? 0.25 : 0.7) : 0.46))
+      const min = speech ? (compact ? 132 : 202) : 128
+      const px = (card.w = Math.min(max, Math.max(min, (focal * card.width) / d)))
       const units = (px * d) / focal
       s.scale.set(units, units * card.ratio, 1)
       card.h = px * card.ratio
       card.x = ((wp.x + 1) * size.width) / 2
       card.y = ((1 - wp.y) * size.height) / 2 + (s.center.y - 0.5) * card.h
-      if (
-        card.x < px * 0.45 ||
-        card.x > size.width - px * 0.45 ||
-        card.y < card.h * 0.48 ||
-        card.y > size.height - card.h * 0.48
-      )
-        continue
+      const minY = speech && compact ? 64 + card.h * 0.48 : card.h * 0.48
+      if (card.x < px * 0.45 || card.x > size.width - px * 0.45 || card.y > size.height - card.h * 0.48) continue
+      if (card.y < minY) {
+        if (speech && compact) {
+          const shiftPx = minY - card.y
+          s.center.y = Math.max(0, s.center.y - shiftPx / card.h)
+          card.y = minY
+        } else {
+          continue
+        }
+      }
       s.material.opacity = opacity
       s.visible = true
     }

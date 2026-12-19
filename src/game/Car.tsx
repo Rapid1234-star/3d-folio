@@ -204,7 +204,8 @@ export function Car() {
       return
     }
     if (pressed.reset) { pressed.reset = false; if (!locked) respawnCar() }
-    for (let i = 0; i < 2; i++) stepCar(dt / 2, c, locked, st.mode)
+    const activeUpgrades = (st.mode === 'hub' || live.activeRaceSpec === 'open') ? st.upgrades : undefined
+    for (let i = 0; i < 2; i++) stepCar(dt / 2, c, locked, st.mode, activeUpgrades)
 
     live.speed = Math.abs(car.speed)
     live.boostKind = car.boostKind

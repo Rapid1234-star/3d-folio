@@ -144,6 +144,7 @@ export function Npc({ x, z, name, lines, color, trim = '#ffd166', hat = 'cap' }:
       d = Math.hypot(dx, dz, car.y - island.y)
     const t = clock.elapsedTime
     const near = d < (greeting.current ? 16 : 13)
+    const compact = window.innerHeight <= 520
     if (near !== greeting.current) {
       greeting.current = near
       if (!ambient) setTalking(near)
@@ -151,6 +152,11 @@ export function Npc({ x, z, name, lines, color, trim = '#ffd166', hat = 'cap' }:
         entered.current = t
         if (!ambient) setLine((n) => (n + 1) % lines.length)
       }
+    }
+    // Auto-fade NPC speech bubble on compact landscape mobile after 4.25s so the sky stays open.
+    if (near && !ambient && compact && talking) {
+      const age = t - entered.current
+      if (age >= 4.25) setTalking(false)
     }
     g.visible =
       (camera.position.x - wx) ** 2 + (camera.position.z - wz) ** 2 + (camera.position.y - island.y) ** 2 <

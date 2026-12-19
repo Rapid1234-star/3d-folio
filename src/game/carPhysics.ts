@@ -7,6 +7,7 @@ import type { Controls } from './input'
 
 export type BoostKind = 'turbo' | 'pad' | 'stack'
 export type DriveMode = 'hub' | 'circuit'
+export interface CarUpgrades { turboSpeed: number; boostAccel: number; jumpPower: number }
 
 export const HUB_BOUNDARY_SOFT = 295
 export const HUB_BOUNDARY_HARD = 326
@@ -74,15 +75,17 @@ const STACK_MAX = 58
 export const PAD_SECONDS = 1.15
 const IDLE = { throttle: 0, steer: 0, jump: false, turbo: false }
 
-export function stepCar(dt: number, c: Controls, locked: boolean, mode: DriveMode = 'hub') {
+export function stepCar(dt: number, c: Controls, locked: boolean, mode: DriveMode = 'hub', upgrades?: CarUpgrades) {
   const input = locked ? IDLE : c
   const hs = Math.sin(car.h)
   const hc = Math.cos(car.h)
+  const spdBonus = upgrades?.turboSpeed ? upgrades.turboSpeed * 4 : 0
+  const jumpBonus = upgrades?.jumpPower ? upgrades.jumpPower * 1.6 : 0
 
   let vf = car.vx * hs + car.vz * hc
   if (input.jump && !car.prevJump && car.grounded) {
     car.grounded = false
-    car.vy = Math.max(15, car.groundVy)
+    car.vy = Math.max(15 + jumpBonus, car.groundVy)
     car.airTime = 0
   }
   car.prevJump = c.jump
@@ -105,11 +108,12 @@ export function stepCar(dt: number, c: Controls, locked: boolean, mode: DriveMod
   let vl = car.vx * -nhc + car.vz * nhs
 
   // --- drive
-  const maxV = car.boostKind === 'stack' ? STACK_MAX : car.boosting ? BOOST_MAX : MAX
+  const maxV = car.boostKind === 'stack' ? STACK_MAX + spdBonus : car.boosting ? BOOST_MAX + spdBonus : MAX
   if (driveable) {
     if (input.throttle > 0) {
       const acc = car.boosting ? 62 : 30
-      if (vf < maxV) vf += acc * input.throttle * (1 - Math.max(vf, 0) / (maxV * 1.15)) * dt
+      const effAcc = car.boosting && upgrades?.boostAccel ? acc * (1 + upgrades.boostAccel * 0.15) : acc
+      if (vf < maxV) vf += effAcc * input.throttle * (1 - Math.max(vf, 0) / (maxV * 1.15)) * dt
     } else if (input.throttle < 0) {
       if (vf > 0.5) vf -= 52 * dt
       else vf = Math.max(vf - 22 * dt, -13)

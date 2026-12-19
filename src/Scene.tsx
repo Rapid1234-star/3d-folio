@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Bloom, EffectComposer, HueSaturation, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { Bloom, EffectComposer, HueSaturation, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import { PCFShadowMap } from 'three'
 import { DevPerf, ShadowWorld } from './game/RenderRig'
@@ -16,7 +16,7 @@ import { StartStage } from './game/StartStage'
 const Q = {
   low: { dpr: 1, clouds: 14, shadow: 0 },
   medium: { dpr: 1.25, clouds: 24, shadow: 1024 },
-  high: { dpr: 1.75, clouds: 36, shadow: 2048 },
+  high: { dpr: 1.5, clouds: 36, shadow: 2048 },
 }
 
 function PerformanceMonitor() {
@@ -143,11 +143,10 @@ export default function Scene() {
         <CameraRig />
         {quality === 'high' && (
           <EffectComposer multisampling={0}>
-            <N8AO halfRes quality="medium" aoRadius={1.8} distanceFalloff={0.65} intensity={1.4} color="#352039" />
-            <Bloom mipmapBlur intensity={0.34} luminanceThreshold={1.3} luminanceSmoothing={0.25} radius={0.55} />
+            <Bloom mipmapBlur intensity={0.32} luminanceThreshold={1.25} luminanceSmoothing={0.25} radius={0.5} />
             <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
             <HueSaturation saturation={0.055} />
-            <Vignette eskil={false} offset={0.26} darkness={0.38} />
+            <Vignette eskil={false} offset={0.26} darkness={0.36} />
           </EffectComposer>
         )}
       </Suspense>

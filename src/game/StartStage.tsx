@@ -76,9 +76,9 @@ function buildDioramaProps() {
       }
     })
 
-    // Warm lantern post beside the Jeep (casts visual hero anchor on the right side of the pad)
-    m.at([3.1, 0, 1.5], -0.4, () => {
-      lamp(m, 3.5, light)
+    // Warm lantern post beside the Jeep (full teal roof cap & brass finial clear of top viewport edge)
+    m.at([3.2, 0, 1.5], -0.4, () => {
+      lamp(m, 2.35, light)
     })
 
     // Half-timbered low slat bench & sign backdrop behind the Jeep
@@ -220,7 +220,7 @@ export function StartStage() {
       <FallingPetals />
 
       {/* Warm amber lantern key & cool magenta-violet rim */}
-      <pointLight position={[3.0, 4.2, 1.5]} color="#ffbe76" intensity={quality === 'low' ? 14 : 26} distance={15} decay={2} />
+      <pointLight position={[3.1, 3.3, 1.5]} color="#ffbe76" intensity={quality === 'low' ? 14 : 26} distance={15} decay={2} />
       <pointLight position={[-4.5, 4.8, -4.5]} color="#d46dff" intensity={quality === 'low' ? 12 : 24} distance={18} decay={2} />
       <pointLight position={[0.4, 2.2, 4.8]} color="#ffdfd4" intensity={quality === 'low' ? 6 : 10} distance={10} decay={2} />
     </group>

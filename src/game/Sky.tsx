@@ -309,14 +309,18 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
     } else w.wait = Math.max(w.wait, 8)
     w.flash = Math.max(0, w.flash - dt)
 
-    sample(live.hour, smp)
-    const wet = live.weather
+    const inCircuit = useStore.getState().mode === 'circuit'
+    const effHour = inCircuit
+      ? (live.activeCircuitCondition === 'midnight' ? 22.25 : live.activeCircuitCondition === 'sunset' ? 18.35 : 14.5)
+      : live.hour
+    const wet = inCircuit ? 0 : live.weather
+    sample(effHour, smp)
     smp.top.lerp(gray, wet * 0.45)
     smp.bottom.lerp(gray, wet * 0.5)
     smp.fog.lerp(gray, wet * 0.5)
 
     // Keep the key above the horizon as dusk hands over to moonlight.
-    const h = live.hour
+    const h = effHour
     const night = 1 - THREE.MathUtils.smoothstep(h, 5, 7) + THREE.MathUtils.smoothstep(h, 19, 21)
     const ang = (h - 6) * Math.PI / 12
     const elevation = 0.28 + 0.91 * Math.max(0, Math.sin(ang)) + 0.43 * night

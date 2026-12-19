@@ -4,6 +4,7 @@ import { SECTIONS } from '../content'
 import { ISLANDS, SECTION_ORDER, type SectionId } from '../game/config'
 import { fmt, exitRace, resetDrive, startRace } from '../game/raceControl'
 import { Icon } from './Icon'
+import { ObservatoryTerminal } from './ObservatoryTerminal'
 
 export function Panel({ label, close, children, position = 'modal' }: {
   label: string; close?: () => void; children: ReactNode; position?: 'modal' | 'garage' | 'overlay'
@@ -51,7 +52,6 @@ export function SectionOverlay({ section, back }: { section?: SectionId; back?: 
   const started = useStore((s) => s.started)
   const nav = useStore((s) => s.setFastNav)
   if (!id) return null
-  const state = useStore.getState()
   const s = SECTIONS[id]
   const isSkills = id === 'skills'
   return (
@@ -68,17 +68,7 @@ export function SectionOverlay({ section, back }: { section?: SectionId; back?: 
               {b.tags && <div className={isSkills ? 'tags big' : 'tags'}>{b.tags.map((t) => <span key={t}>{t}</span>)}</div>}
             </section>
           ))}
-          {id === 'secret' && (
-            <section className="blk">
-              <h3>Your run</h3>
-              <div className="tags big">
-                <span>{state.sparks} sparks collected</span>
-                <span>{Math.round(state.driftTime)}s skidding</span>
-                <span>{state.bestAir.toFixed(1)}s best air</span>
-                <span>{state.achievements.length}/{ACHIEVEMENTS.length} achievements</span>
-              </div>
-            </section>
-          )}
+          {id === 'secret' && <ObservatoryTerminal />}
         </div>
         {s.links && (
           <div className="links">
@@ -201,7 +191,7 @@ export function MonumentModal({ onTravel }: { onTravel?: (id: SectionId) => void
       <div className="links">
         <button className="cta small" onClick={() => { close(false); startRace() }}>Launch Skyline Circuit</button>
         <button className="ghost" onClick={() => { close(false); onTravel?.('secret') }}>Visit Observatory</button>
-        <button className="ghost" onClick={() => { close(false); useStore.getState().setCelebrate(true) }}>Watch unlock</button>
+        <button className="ghost" onClick={() => { close(false); useStore.getState().setReplayPowerUp(true) }}>Watch power-up</button>
       </div>
       <h3>Fast travel</h3>
       <ul className="navlist">
@@ -220,7 +210,10 @@ export function MonumentModal({ onTravel }: { onTravel?: (id: SectionId) => void
 
 export function RaceResults() {
   const race = useStore((s) => s.race)
-  const best = useStore((s) => s.best)
+  const stockBest = useStore((s) => s.best)
+  const openBest = useStore((s) => s.openRecords.best)
+  const spec = useStore((s) => s.raceSpec)
+  const best = spec === 'open' ? openBest : stockBest
   const mode = useStore((s) => s.mode)
   if (mode !== 'circuit' || race.phase !== 'finished') return null
   function finish(retry = false) {
@@ -230,7 +223,7 @@ export function RaceResults() {
   }
   return (
     <Panel label="Race results" close={() => finish()}>
-        <p className="eyebrow">Skyline Circuit · {race.newBest ? 'New best lap!' : 'Finished'}</p>
+        <p className="eyebrow">Skyline Circuit · {spec === 'open' ? 'Open Spec' : 'Stock Spec'} · {race.newBest ? 'New best lap!' : 'Finished'}</p>
         <h2>{fmt(race.total)}</h2>
         <ul className="ach">
           {race.lapTimes.map((t, i) => <li key={i} className="on"><b>Lap {i + 1}</b><span>{fmt(t)}</span></li>)}

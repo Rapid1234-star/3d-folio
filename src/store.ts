@@ -2,7 +2,12 @@ import { createDwell } from './game/dwell'
 import { deriveUiState } from './ui/uiState'
 import { create } from 'zustand'
 import { SECTION_ORDER, type SectionId } from './game/config'
-import { defaults, loadProgress, RESET_NOTICE, resetProgress, saveProgress, type Progress } from './persistence/progress'
+import {
+  defaults, loadProgress, RESET_NOTICE, resetProgress, saveProgress, UPGRADE_COSTS,
+  type CircuitCondition, type Progress, type RaceSpec, type UpgradeKey, type Upgrades,
+} from './persistence/progress'
+export type { CircuitCondition, RaceSpec, UpgradeKey, Upgrades }
+export { UPGRADE_COSTS }
 
 export type Quality = 'low' | 'medium' | 'high'
 export type WheelStyle = 'classic' | 'spoked' | 'chunky'
@@ -72,6 +77,7 @@ interface State extends Progress {
   fastNav: boolean
   monumentOpen: boolean
   celebrate: boolean
+  replayPowerUp: boolean
   toasts: { id: number; text: string; kind?: 'ach' | 'info' }[]
   banner: { id: number; title: string; sub: string } | null
   race: RaceState
@@ -88,12 +94,17 @@ interface State extends Progress {
   setAutoQuality: (q: Quality) => void
   toggleMute: () => void
   collect: (id: string) => void
+  purchaseUpgrade: (key: UpgradeKey) => boolean
+  setRaceSpec: (spec: RaceSpec) => void
+  setCircuitCondition: (cond: CircuitCondition) => void
+  setSeenPowerUp: (v: boolean) => void
+  setReplayPowerUp: (v: boolean) => void
   unlock: (id: string) => void
   toast: (text: string, kind?: 'ach' | 'info') => void
   showBanner: (title: string, sub: string) => void
   setMode: (m: 'hub' | 'circuit') => void
   setRace: (r: Partial<RaceState>) => void
-  finishRace: (total: number, bestLap: number) => void
+  finishRace: (total: number, bestLap: number, spec?: RaceSpec) => void
   addDrift: (s: number) => void
   setBestAir: (s: number) => void
   setCelebrate: (v: boolean) => void
@@ -124,6 +135,7 @@ export const useStore = create<State>((set, get) => {
     fastNav: false,
     monumentOpen: false,
     celebrate: false,
+    replayPowerUp: false,
     toasts: [],
     banner: null,
     race: { phase: 'idle', lap: 1, cp: 0, lapTimes: [], total: 0, newBest: false },
@@ -183,6 +195,39 @@ export const useStore = create<State>((set, get) => {
       if (s.sparks + 1 >= 25) get().unlock('collector')
       save()
     },
+    purchaseUpgrade: (key) => {
+      const s = get()
+      const lv = s.upgrades[key]
+      if (lv === 2) return false
+      const cost = UPGRADE_COSTS[lv]
+      const available = s.sparks - s.spentSparks
+      if (available < cost) return false
+      const nextLv = (lv + 1) as 1 | 2
+      set({
+        spentSparks: s.spentSparks + cost,
+        upgrades: { ...s.upgrades, [key]: nextLv },
+      })
+      save()
+      return true
+    },
+    setRaceSpec: (raceSpec) => {
+      const ph = get().race.phase
+      if (ph === 'countdown' || ph === 'running') return
+      set({ raceSpec })
+      save()
+    },
+    setCircuitCondition: (circuitCondition) => {
+      const ph = get().race.phase
+      if (ph === 'countdown' || ph === 'running') return
+      set({ circuitCondition })
+      save()
+    },
+    setSeenPowerUp: (seenPowerUp) => {
+      if (get().seenPowerUp === seenPowerUp) return
+      set({ seenPowerUp })
+      save()
+    },
+    setReplayPowerUp: (replayPowerUp) => set({ replayPowerUp }),
     unlock: (id) => {
       const s = get()
       if (s.achievements.includes(id)) return
@@ -200,12 +245,19 @@ export const useStore = create<State>((set, get) => {
     },
     setMode: (m) => set({ mode: m }),
     setRace: (r) => set({ race: { ...get().race, ...r } }),
-    finishRace: (total, bestLap) => {
+    finishRace: (total, bestLap, spec = get().raceSpec) => {
       const s = get()
-      const best = [...s.best, total].sort((a, b) => a - b).slice(0, 5)
-      const newBest = s.bestLap === null || bestLap < s.bestLap
-      const records = { ...s.records, best, bestLap: newBest ? bestLap : s.bestLap }
-      set({ records, best, bestLap: records.bestLap, race: { ...s.race, phase: 'finished', total, newBest } })
+      if (spec === 'open') {
+        const best = [...s.openRecords.best, total].sort((a, b) => a - b).slice(0, 5)
+        const newBest = s.openRecords.bestLap === null || bestLap < s.openRecords.bestLap
+        const openRecords = { ...s.openRecords, best, bestLap: newBest ? bestLap : s.openRecords.bestLap }
+        set({ openRecords, race: { ...s.race, phase: 'finished', total, newBest } })
+      } else {
+        const best = [...s.best, total].sort((a, b) => a - b).slice(0, 5)
+        const newBest = s.bestLap === null || bestLap < s.bestLap
+        const records = { ...s.records, best, bestLap: newBest ? bestLap : s.records.bestLap }
+        set({ records, best, bestLap: records.bestLap, race: { ...s.race, phase: 'finished', total, newBest } })
+      }
       get().unlock('lap')
       save()
     },
@@ -226,7 +278,7 @@ export const useStore = create<State>((set, get) => {
       resetProgress()
       set({ ...withAliases({ ...defaults(), custom, qualityMode, qualityTier, manualTier, muted }), quality,
         kiosk: null, overlay: null, expanded: false, paused: false, map: false, garage: false, achievementsOpen: false,
-        fastNav: false, monumentOpen: false, celebrate: false, toasts: [], banner: null, mode: 'hub',
+        fastNav: false, monumentOpen: false, celebrate: false, replayPowerUp: false, toasts: [], banner: null, mode: 'hub',
         race: { phase: 'idle', lap: 1, cp: 0, lapTimes: [], total: 0, newBest: false } })
     },
   }
@@ -251,6 +303,9 @@ export const live = {
   car: { x: 0, z: 20, h: Math.PI },
   respawnFlash: 0,
   ringCount: 0,
+  activeRaceSpec: 'stock' as RaceSpec,
+  activeCircuitCondition: 'day' as CircuitCondition,
+  powerUpActive: false,
 }
 
 export const currentUi = (state = useStore.getState()) => deriveUiState(state, live)

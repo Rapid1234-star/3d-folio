@@ -5,12 +5,13 @@ import { HUD } from './ui/HUD'
 import { ValleyMap } from './ui/Minimap'
 import { Achievements, FastNav, Garage, MonumentModal, RaceResults, SectionOverlay } from './ui/Panels'
 import { placeCar } from './game/carPhysics'
-import { snapCamera } from './game/CameraRig'
+import { isIntroOrbitActive, isIntroSkipCooling, skipIntroOrbit, snapCamera } from './game/CameraRig'
+import { skipPowerUpCutscene } from './game/World'
 import { PADS } from './game/worldData'
 import type { SectionId } from './game/config'
 import { TouchControls } from './ui/TouchControls'
 import { Failure, Loader, Pause, Rotate } from './ui/Loader'
-import { currentUi, useStore } from './store'
+import { currentUi, live, useStore } from './store'
 import { setMuted } from './audio'
 import './ui/boot.css'
 
@@ -57,15 +58,47 @@ export default function App() {
   const started = useStore(s => s.started)
   const muted = useStore(s => s.muted)
   const [veil, setVeil] = useState(false)
+  const [orbiting, setOrbiting] = useState(false)
+  const [powerCut, setPowerCut] = useState(false)
+  useEffect(() => {
+    const id = setInterval(() => setPowerCut(live.powerUpActive), 120)
+    return () => clearInterval(id)
+  }, [])
   useEffect(() => {
     if (!started) return
+    setOrbiting(isIntroOrbitActive())
     setVeil(true)
-    const t = setTimeout(() => setVeil(false), 500)
-    return () => clearTimeout(t)
+    const onEnd = () => setOrbiting(false)
+    window.addEventListener('sc-orbit-end', onEnd)
+    const t = setTimeout(() => setVeil(false), 320)
+    return () => { window.removeEventListener('sc-orbit-end', onEnd); clearTimeout(t) }
   }, [started])
   useEffect(() => setMuted(muted || ui.simFrozen), [muted, ui.simFrozen])
   useEffect(() => {
+    let skipCoolUntil = 0
     function keys(e: KeyboardEvent) {
+      if (isIntroOrbitActive()) {
+        if (e.key === 'Escape' || e.code === 'Space' || e.key === 'Enter') {
+          e.preventDefault()
+          e.stopPropagation()
+          skipIntroOrbit()
+        }
+        return
+      }
+      if (live.powerUpActive) {
+        if (e.key === 'Escape' || e.code === 'Space' || e.key === 'Enter') {
+          e.preventDefault()
+          e.stopPropagation()
+          skipCoolUntil = performance.now() + 220
+          skipPowerUpCutscene()
+        }
+        return
+      }
+      if ((isIntroSkipCooling() || performance.now() < skipCoolUntil) && (e.key === 'Escape' || e.code === 'Space' || e.key === 'Enter')) {
+        e.preventDefault()
+        e.stopPropagation()
+        return
+      }
       if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
       const top = currentUi()
       const { fastNav, expanded, garage, achievementsOpen, monumentOpen } = useStore.getState()
@@ -101,6 +134,15 @@ export default function App() {
       <Boundary><Suspense fallback={null}><Scene /></Suspense></Boundary>
     </div>
     {veil && <div className="start-veil" aria-hidden="true" />}
+    {(orbiting || powerCut) && (
+      <button
+        className="orbit-skip"
+        onClick={(e) => { e.stopPropagation(); if (powerCut) skipPowerUpCutscene(); else skipIntroOrbit() }}
+        aria-label={powerCut ? 'Skip power-up cutscene' : 'Skip intro camera'}
+      >
+        Skip
+      </button>
+    )}
     <div inert={blocked}>
       {started ? <><HUD /><Kiosk /><TouchControls /></> : <Loader />}
     </div>

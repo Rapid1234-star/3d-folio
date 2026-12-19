@@ -58,7 +58,7 @@ export const SECTIONS: Record<SectionId, Section> = {
     blocks: [
       { title: 'Aayan Irshad Desai', sub: 'Sharjah, UAE', items: ['I build web apps and the Playwright tests that check how they behave. I also use n8n and AI to automate publishing workflows.'] },
     ],
-    links: [['LinkedIn', LINKS.linkedin], ['GitHub', LINKS.github]],
+    links: [['Download Resume (PDF)', LINKS.resume], ['LinkedIn', LINKS.linkedin], ['GitHub', LINKS.github]],
   },
   education: {
     id: 'education',

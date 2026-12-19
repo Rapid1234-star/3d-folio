@@ -27,6 +27,47 @@ const snap = { v: false }
 /** Jump the camera straight behind the car (after teleports). */
 export function snapCamera() { snap.v = true }
 
+const ORBIT_SECONDS = 1.1
+const orbit = {
+  active: false,
+  t: 0,
+  startAng: 0,
+  startDist: 9.4,
+  startH: 3.45,
+  startFov: 44,
+  startLook: new THREE.Vector3(),
+  endAng: 0,
+  endDist: 10,
+  endH: 4.6,
+  endFov: 62,
+  captured: false,
+  cooldownUntil: 0,
+}
+
+export function isIntroOrbitActive() { return orbit.active }
+export function isIntroSkipCooling() { return performance.now() < orbit.cooldownUntil }
+export function startIntroOrbit() {
+  if (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    orbit.active = false
+    live.cine = false
+    snapCamera()
+    return
+  }
+  orbit.active = true
+  orbit.t = 0
+  orbit.captured = false
+  live.cine = true
+}
+export function skipIntroOrbit() {
+  if (!orbit.active) return
+  orbit.active = false
+  orbit.captured = false
+  orbit.cooldownUntil = performance.now() + 220
+  live.cine = false
+  snapCamera()
+  window.dispatchEvent(new CustomEvent('sc-orbit-end'))
+}
+
 const tmp = new THREE.Vector3()
 const look = new THREE.Vector3()
 const camOut = new THREE.Vector3()
@@ -59,11 +100,11 @@ export function CameraRig() {
       const sway = Math.sin(intro.current) * 0.36
       const fx = Math.sin(car.h), fz = Math.cos(car.h)
       const rx = fz, rz = -fx // car's local right vector
-      const ahead = 8.4
-      const side = -4.2 + sway
-      tmp.set(car.x + fx * ahead + rx * side, car.y + 3.45, car.z + fz * ahead + rz * side)
+      const ahead = 9.5
+      const side = -4.6 + sway
+      tmp.set(car.x + fx * ahead + rx * side, car.y + 3.9, car.z + fz * ahead + rz * side)
       // Shift look target toward viewer-right negative space so Jeep + cherry tree fill left two-thirds.
-      look.set(car.x + rx * 1.65, car.y + 1.05, car.z + rz * 1.65)
+      look.set(car.x + rx * 1.65, car.y + 1.38, car.z + rz * 1.65)
       if (!introSnapped.current) {
         introSnapped.current = true
         pos.current.copy(tmp)
@@ -73,6 +114,46 @@ export function CameraRig() {
         lookAt.current.lerp(look, 1 - Math.exp(-4 * dt))
       }
       targetFov = 44
+    } else if (orbit.active) {
+      if (!orbit.captured) {
+        orbit.captured = true
+        orbit.t = 0
+        // Capture the exact current hero front 3/4 cylindrical offset around the car.
+        const dx = pos.current.x - car.x
+        const dz = pos.current.z - car.z
+        orbit.startAng = Math.atan2(dx, dz)
+        orbit.startDist = Math.hypot(dx, dz)
+        orbit.startH = pos.current.y - car.y
+        orbit.startFov = cam.fov
+        orbit.startLook.copy(lookAt.current)
+        const portrait = THREE.MathUtils.smoothstep(1 - cam.aspect, 0, .62)
+        orbit.endDist = 10 + portrait * 6
+        orbit.endH = 4.6 + portrait * 3
+        orbit.endFov = 62 + portrait * 15
+        // Shortest angular arc around the car from front 3/4 to rear chase angle.
+        const rearAng = car.h + Math.PI
+        const delta = Math.atan2(Math.sin(rearAng - orbit.startAng), Math.cos(rearAng - orbit.startAng))
+        orbit.endAng = orbit.startAng + delta
+      }
+      orbit.t += dt
+      const u = Math.min(1, orbit.t / ORBIT_SECONDS)
+      // Smooth quintic ease-in-out for zero start/stop jerk.
+      const ease = u * u * u * (u * (u * 6 - 15) + 10)
+      const a = THREE.MathUtils.lerp(orbit.startAng, orbit.endAng, ease)
+      const dist = THREE.MathUtils.lerp(orbit.startDist, orbit.endDist, ease)
+      const hgt = THREE.MathUtils.lerp(orbit.startH, orbit.endH, ease)
+      pos.current.set(car.x + Math.sin(a) * dist, car.y + hgt, car.z + Math.cos(a) * dist)
+      look.set(car.x + Math.sin(car.h) * 6, car.y + 1.6, car.z + Math.cos(car.h) * 6)
+      lookAt.current.lerpVectors(orbit.startLook, look, ease)
+      targetFov = THREE.MathUtils.lerp(orbit.startFov, orbit.endFov, ease)
+      cam.fov = targetFov
+      if (u >= 1) {
+        orbit.active = false
+        orbit.captured = false
+        live.cine = false
+        ang.current = car.h
+        window.dispatchEvent(new CustomEvent('sc-orbit-end'))
+      }
     } else if (ui.cameraScripted) {
       pos.current.lerp(cine.pos, 1 - Math.exp(-cine.k * dt))
       lookAt.current.lerp(cine.look, 1 - Math.exp(-cine.k * 1.4 * dt))
@@ -128,12 +209,13 @@ export function CameraRig() {
       if (camOut.y < floor + 1.6) camOut.y = floor + 1.6
     }
     camera.position.copy(camOut)
-    if (kick) camera.position.y += .035 * kick * Math.sin(clock.elapsedTime * 42)
-    if (car.landKick > 0.05 && st.started && !reduced.matches) {
-      camera.position.y += (Math.random() - 0.5) * car.landKick * 0.5
+    if (kick && !orbit.active) camera.position.y += .022 * kick * Math.sin(clock.elapsedTime * 36)
+    if (car.landKick > 0.04 && st.started && !reduced.matches && !orbit.active) {
+      camera.position.y += Math.sin(clock.elapsedTime * 32) * car.landKick * 0.2
     }
     camera.lookAt(lookAt.current)
-    cam.fov += (targetFov - cam.fov) * (1 - Math.exp(-4 * dt))
+    if (orbit.active) cam.fov = targetFov
+    else cam.fov += (targetFov - cam.fov) * (1 - Math.exp(-4 * dt))
     // Frame the vehicle above the bottom sheet without changing the driver's heading.
     const offset = st.kiosk && sheet.matches ? .245 : 0
     shift.current = reduced.matches ? offset : THREE.MathUtils.damp(shift.current, offset, 14, dt)
