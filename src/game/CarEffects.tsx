@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as T from 'three'
 import { car } from './carPhysics'
+import { currentUi } from '../store'
 import { groundAt } from './surfaces'
 
 const smokeCount = 48, markCount = 144
@@ -22,7 +23,7 @@ export function CarEffects() {
   }), [])
 
   useFrame((_, delta) => {
-    if (!dust.current || !marks.current) return
+    if (!dust.current || !marks.current || currentUi().simFrozen) return
     const dt = Math.min(.05, delta)
     const s = state
     s.timer -= dt

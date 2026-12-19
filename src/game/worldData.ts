@@ -1,7 +1,6 @@
 import { GRAVITY, ISLANDS, SECTION_ORDER, type IslandDef, type IslandId, type SectionId } from './config'
-import { addCollider, addSurface, bridgeBetween, type Bridge, type Ramp } from './surfaces'
+import { addCollider, addSurface, type Ramp } from './surfaces'
 import { EDGE, terrainHeight } from './terrainData'
-import { deckSpans } from './roads'
 import { useStore } from '../store'
 
 export const allDelivered = () => {
@@ -10,37 +9,12 @@ export const allDelivered = () => {
 }
 export const secretOpen = () => allDelivered()
 
-export interface BridgeDef {
-  id: string
-  b: Bridge
-  energy: boolean
-  from: IslandDef
-  to: IslandDef
-}
-
-const hub = ISLANDS.hub
-export const BRIDGES: BridgeDef[] = []
-
-for (const id of SECTION_ORDER) {
-  const isl = ISLANDS[id]
-  const b = bridgeBetween(hub, isl, 14)
-  // Lead the east and west roads around the garage and lift entrances.
-  if (id === 'experience' || id === 'education') b.az = 17
-  BRIDGES.push({ id: `spoke-${id}`, b, energy: false, from: hub, to: isl })
-}
-for (let i = 0; i < SECTION_ORDER.length; i++) {
-  const a = ISLANDS[SECTION_ORDER[i]]
-  const b = ISLANDS[SECTION_ORDER[(i + 1) % SECTION_ORDER.length]]
-  BRIDGES.push({ id: `ring-${a.id}-${b.id}`, b: bridgeBetween(a, b, 12), energy: false, from: a, to: b })
-}
-BRIDGES.push({ id: 'spoke-secret', b: bridgeBetween(hub, ISLANDS.secret, 14, secretOpen), energy: true, from: hub, to: ISLANDS.secret })
-
-/** Delivery pads and other triggers. Local positions are relative to the island centre. */
+/** Delivery pads and other triggers. World coordinates are derived from island centres. */
 export interface Pad {
   id: string
   kind: 'section' | 'garage' | 'race'
   island: IslandId
-  x: number // world
+  x: number
   z: number
   y: number
   r: number
@@ -48,6 +22,7 @@ export interface Pad {
   label: string
 }
 
+const hub = ISLANDS.hub
 const toward = (isl: IslandDef, d: number) => {
   const dx = hub.x - isl.x
   const dz = hub.z - isl.z
@@ -70,7 +45,7 @@ export const SPAWN = { x: 6, y: 0, z: 23, h: Math.PI + 0.15 }
 
 // ----- stunt ramp + ring jump on the Skills island -----
 const sk = ISLANDS.skills
-export const OUT = { x: Math.cos(.1), z: -Math.sin(.1) }
+export const OUT = { x: Math.cos(0.1), z: -Math.sin(0.1) }
 export const JUMP = {
   heading: Math.atan2(OUT.x, OUT.z),
   rampLen: 14,
@@ -94,9 +69,6 @@ export function registerWorld() {
   if (worldRegistered) return
   worldRegistered = true
   addSurface({ kind: 'terrain', heightAt: (x, z) => Math.max(Math.abs(x), Math.abs(z)) < EDGE ? terrainHeight(x, z) : null })
-  for (const deck of deckSpans()) {
-    addSurface({ kind: 'bridge', ax: deck.ax, az: deck.az, bx: deck.bx, bz: deck.bz, ay: deck.ay, by: deck.by, w: deck.half * 2 })
-  }
   const secret = ISLANDS.secret
   addCollider(secret.x, secret.z, secret.r, () => !secretOpen())
   for (const k of Object.values(ISLANDS)) {
@@ -106,11 +78,9 @@ export function registerWorld() {
       enabled: k.id === 'secret' ? secretOpen : undefined,
     })
   }
-  // Roads and the jump runout are painted directly on the continuous terrain.
   addRamp('skills-jump', sk, JUMP.rampDist + JUMP.rampLen / 2, JUMP.heading, JUMP.rampLen, JUMP.rampH, 9, OUT.x, OUT.z)
-  // Keep the plaza clear for the lift and district approaches.
   const pr = ISLANDS.projects
-  const ang = Math.atan2(pr.x - hub.x, pr.z - hub.z) // pointing away from the hub
+  const ang = Math.atan2(pr.x - hub.x, pr.z - hub.z)
   addRamp('projects-kick', pr, 21, ang, 9, 2.4, 7, Math.sin(ang), Math.cos(ang))
 }
 

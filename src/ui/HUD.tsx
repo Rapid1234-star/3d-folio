@@ -159,7 +159,7 @@ export function HUD() {
           <div className="top-left"><Progress /><Clock /></div>
           <div className="top-right">
             <Tool icon="menu" label="All sections" action={() => setFastNav(true)} />
-            <Tool icon="route" label="Valley map" action={() => useStore.setState({ map: true })} />
+            <Tool icon="map" label="Valley map" action={() => useStore.setState({ map: true })} />
             <Tool icon="garage" label="Garage" action={() => setGarage(true)} />
             <Tool icon="trophy" label="Achievements" action={() => setAch(true)} />
             <Tool icon={muted ? 'muted' : 'sound'} label={muted ? 'Unmute sound' : 'Mute sound'} action={() => { toggleMute(); setMuted(!muted) }} />

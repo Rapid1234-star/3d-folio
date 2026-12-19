@@ -14,6 +14,7 @@ const paths = {
   close: 'M6 6l12 12M6 18 18 6',
   arrow: 'M4 12h16m-7-7 7 7-7 7',
   route: 'M2 8h5l3-4h6l4 5h2v7h-2M4 16H2v-4m7 4h5M9 9h7M8 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Zm12 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z',
+  map: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15',
 }
 
 export type IconName = keyof typeof paths

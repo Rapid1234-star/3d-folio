@@ -1,11 +1,20 @@
 import { CAR_RADIUS, FALL_Y, GRAVITY } from './config'
-import { colliders, groundAt, surfaces } from './surfaces'
+import { groundAt, queryColliders } from './surfaces'
 import { onLake, roadClearance } from './roads'
 import type { Controls } from './input'
 
 /** Arcade vehicle model: yaw + slip + hop physics over analytic surfaces. */
 
 export type BoostKind = 'turbo' | 'pad' | 'stack'
+export type DriveMode = 'hub' | 'circuit'
+
+export const HUB_BOUNDARY_SOFT = 300
+export const HUB_BOUNDARY_HARD = 336
+
+const SAFE_HISTORY = 5
+const safeRing: { x: number; y: number; z: number; h: number }[] = []
+let safeTimer = 0
+
 export const car = {
   x: 6, y: 0, z: 23, h: Math.PI + 0.15,
   vx: 0, vz: 0, vy: 0,
@@ -48,6 +57,8 @@ export function placeCar(x: number, y: number, z: number, h: number) {
   car.groundVy = car.landKick = car.pitch = car.roll = car.steerVis = 0
   car.airTime = 0
   car.safe = { x, y, z, h }
+  safeRing.length = 0
+  safeTimer = 0
 }
 
 export function respawnCar() {
@@ -63,7 +74,7 @@ const STACK_MAX = 58
 export const PAD_SECONDS = 1.15
 const IDLE = { throttle: 0, steer: 0, jump: false, turbo: false }
 
-export function stepCar(dt: number, c: Controls, locked: boolean) {
+export function stepCar(dt: number, c: Controls, locked: boolean, mode: DriveMode = 'hub') {
   const input = locked ? IDLE : c
   const hs = Math.sin(car.h)
   const hc = Math.cos(car.h)
@@ -119,18 +130,24 @@ export function stepCar(dt: number, c: Controls, locked: boolean) {
 
   car.x += car.vx * dt
   car.z += car.vz * dt
-  const reach = Math.hypot(car.x, car.z)
-  if (reach > 300) {
-    const nx = car.x / reach, nz = car.z / reach
-    const push = Math.min(1, (reach - 300) / 30)
-    car.vx -= nx * push * 48 * dt
-    car.vz -= nz * push * 48 * dt
-    if (reach > 336) { car.x = nx * 336; car.z = nz * 336 }
+
+  // --- Hub-only boundary clamp (Skyline Circuit lives at x = 1200!)
+  let reach = 0
+  if (mode === 'hub') {
+    reach = Math.hypot(car.x, car.z)
+    if (reach > HUB_BOUNDARY_SOFT) {
+      const nx = car.x / reach, nz = car.z / reach
+      const push = Math.min(1, (reach - HUB_BOUNDARY_SOFT) / 30)
+      car.vx -= nx * push * 48 * dt
+      car.vz -= nz * push * 48 * dt
+      if (reach > HUB_BOUNDARY_HARD) { car.x = nx * HUB_BOUNDARY_HARD; car.z = nz * HUB_BOUNDARY_HARD }
+    }
   }
 
-  // --- circle colliders
-  for (let i = 0; i < colliders.length; i++) {
-    const o = colliders[i]
+  // --- Spatial-grid circle colliders
+  const nearby = queryColliders(car.x, car.z, CAR_RADIUS + 12)
+  for (let i = 0; i < nearby.length; i++) {
+    const o = nearby[i]
     if (o.enabled && !o.enabled()) continue
     const dx = car.x - o.x
     const dz = car.z - o.z
@@ -180,9 +197,14 @@ export function stepCar(dt: number, c: Controls, locked: boolean) {
       if (car.airTime > 0.25) carEvents.onLand?.(car.airTime)
       car.airTime = 0
     }
-    if (car.y < car.fallY) respawnCar()
+    if (car.y < car.fallY) {
+      respawnCar()
+      return
+    }
   }
-  if (onLake(car.x, car.z) && car.y < -4.35) {
+
+  // --- Hub-only lake respawn
+  if (mode === 'hub' && onLake(car.x, car.z) && car.y < -4.35) {
     respawnCar()
     return
   }
@@ -194,8 +216,9 @@ export function stepCar(dt: number, c: Controls, locked: boolean) {
     const back = -Math.sign(input.throttle) * 4
     const x = car.x + nhs * back, z = car.z + nhc * back
     const y = groundAt(x, z, car.y)
+    const hit = queryColliders(x, z, CAR_RADIUS + 8)
     if (y !== null && Math.abs(y - car.y) < 1 &&
-      !colliders.some(o => (!o.enabled || o.enabled()) && Math.hypot(x - o.x, z - o.z) < o.r + CAR_RADIUS)) {
+      !hit.some(o => (!o.enabled || o.enabled()) && Math.hypot(x - o.x, z - o.z) < o.r + CAR_RADIUS)) {
       car.x = car.anchorX = x; car.z = car.anchorZ = z; car.y = y
       car.vx = car.vz = car.speed = car.stuckT = 0
       car.h += 0.9
@@ -203,9 +226,23 @@ export function stepCar(dt: number, c: Controls, locked: boolean) {
     return
   }
 
-  if (car.grounded && Math.abs(vf) > 3 && reach < 310 && roadClearance(car.x, car.z) < 4) {
-    const blocked = colliders.some((o) => (!o.enabled || o.enabled()) && Math.hypot(car.x - o.x, car.z - o.z) < o.r + 2.4)
-    if (!blocked) car.safe = { x: car.x, y: car.y, z: car.z, h: car.h }
+  // --- Hub-only safe-point history (5-sample ring prevents saving a point mid-fall/edge).
+  if (mode === 'hub') {
+    safeTimer += dt
+    if (safeTimer >= 0.2) {
+      safeTimer = 0
+      const safeHere = car.grounded
+        && Math.abs(vf) > 3
+        && reach < HUB_BOUNDARY_SOFT - 20
+        && !onLake(car.x, car.z)
+        && roadClearance(car.x, car.z) < 4
+        && !queryColliders(car.x, car.z, 8).some(o => (!o.enabled || o.enabled()) && Math.hypot(car.x - o.x, car.z - o.z) < o.r + 6)
+      if (safeHere) {
+        safeRing.push({ x: car.x, y: car.y, z: car.z, h: car.h })
+        if (safeRing.length > SAFE_HISTORY) safeRing.shift()
+        if (safeRing.length === SAFE_HISTORY) car.safe = safeRing[0]
+      }
+    }
   }
 
   // --- visuals

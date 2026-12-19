@@ -66,7 +66,7 @@ export function TouchControls() {
       <div
         className="stick"
         ref={base}
-        onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); move(e) }}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); move(e) }}
         onPointerMove={(e) => { if (e.buttons || e.pressure > 0) move(e) }}
         onPointerUp={end}
         onPointerCancel={end}

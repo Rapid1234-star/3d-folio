@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore, type Quality } from '../store'
-import { LORE_INTRO } from '../content'
 import { SECTION_ORDER } from '../game/config'
-import { initAudio } from '../audio'
+import { initAudio, setMuted } from '../audio'
 import { snapCamera } from '../game/CameraRig'
 import { FastNav, Panel, ResetButton, SectionOverlay } from './Panels'
 import { Icon } from './Icon'
@@ -10,7 +9,7 @@ import { isTouchDevice } from './hooks'
 
 const controls = () => isTouchDevice()
   ? 'Steer on the left. Gas, brake and jump on the right. Hold TURBO for unlimited boost.'
-  : 'WASD or arrows to drive · Hold Shift or Y/RB on gamepad for turbo · Space to jump · R to reset · T for time · Y for rain · P to pause'
+  : 'WASD or arrows to drive · Hold Shift or Y/RB on gamepad for turbo · Space to jump · R to reset · T for time · Y for rain · M for map · P to pause'
 
 function Graphics() {
   const mode = useStore(s => s.qualityMode)
@@ -29,36 +28,78 @@ function Graphics() {
 export function Loader() {
   const boot = useStore(s => s.boot)
   const percent = useStore(s => s.percent)
+  const muted = useStore(s => s.muted)
   const lit = useStore(s => SECTION_ORDER.filter(id => s.visited.includes(id)).length)
-  const resume = useStore(s => s.seenIntro || !!lit)
   const ready = boot === 'ready'
-  const button = useRef<HTMLButtonElement>(null)
-  useEffect(() => { if (ready) button.current?.focus({ preventScroll: true }) }, [ready])
+  const cta = useRef<HTMLButtonElement>(null)
+  const touch = isTouchDevice()
+  useEffect(() => { if (ready) cta.current?.focus({ preventScroll: true }) }, [ready])
+
   function start() {
+    if (!ready) return
     initAudio()
+    setMuted(useStore.getState().muted)
     snapCamera()
     useStore.getState().start()
   }
-  return <main className="start">
-    <div className="start-card">
-      <p className="eyebrow"><Icon name="spark" size={16} /> Aayan Desai · Portfolio</p>
-      <h1>Sky Courier</h1>
-      <p className="role">QA automation · Full-stack development</p>
-      <div className="lore">{LORE_INTRO.map(l => <p key={l}>{l}</p>)}</div>
-      <div className="milestone">
-        <span>{ready ? 'Valley ready' : boot === 'calibrating' ? 'Tuning graphics' : boot === 'compiling' ? 'Warming shaders' : 'Building the valley'}</span>
-        <progress aria-label="Valley loading" value={percent} max="100" /> {percent}%
+
+  const radius = 49
+  const circ = 2 * Math.PI * radius
+  const dashOffset = circ * (1 - Math.max(0, Math.min(100, percent)) / 100)
+
+  return (
+    <main className="spotlight-screen" aria-label="Start Sky Courier">
+      <div className="spotlight-grid" aria-hidden="true" />
+      <div className="spotlight-stage">
+        <button
+          ref={cta}
+          className={`spotlight-ring ${ready ? 'ready' : ''}`}
+          disabled={!ready}
+          onClick={start}
+          aria-label={ready ? `Start Sky Courier${lit ? `, ${lit} of ${SECTION_ORDER.length} lit` : ''}` : `Loading valley ${percent} percent`}
+        >
+          <svg className="spotlight-progress" viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r={radius} className="track" />
+            <circle
+              cx="50" cy="50" r={radius}
+              className="fill"
+              style={{ strokeDasharray: circ, strokeDashoffset: dashOffset }}
+            />
+          </svg>
+        </button>
+
+        <div className="spotlight-callout">
+          {ready ? (
+            <button className="spotlight-cta" onClick={start}>
+              <span>{touch ? 'TAP TO' : 'CLICK TO'}<br />START</span>
+              {lit > 0 && <small>{lit}/{SECTION_ORDER.length} lit</small>}
+            </button>
+          ) : (
+            <span className="spotlight-loading" role="status" aria-live="polite">
+              {percent}%
+            </span>
+          )}
+          <svg className="spotlight-arrow" viewBox="0 0 64 36" aria-hidden="true">
+            <path d="M58 6 Q34 2 8 24 M8 24 L20 26 M8 24 L13 12" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <button
+            className="spotlight-sound"
+            aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+            onClick={(e) => { e.stopPropagation(); useStore.getState().toggleMute() }}
+          >
+            <Icon name={muted ? 'muted' : 'sound'} size={24} />
+          </button>
+        </div>
       </div>
-      <button ref={button} className="cta" disabled={!ready} onClick={start}>
-        <Icon name="route" />{resume ? `Continue · ${lit}/${SECTION_ORDER.length} lit` : 'Tap to begin'}<Icon name="arrow" />
-      </button>
-      <fieldset className="start-row" disabled={!ready}>
-        <button className="ghost" onClick={() => useStore.getState().setFastNav(true)}>Browse without driving</button>
-        <Graphics />
-      </fieldset>
-      <p className="hint">{controls()}</p>
-    </div>
-  </main>
+
+      <div className="spotlight-corners">
+        <button className="corner-link" disabled={!ready} onClick={() => useStore.getState().setFastNav(true)}>
+          Browse without driving
+        </button>
+        <div className="corner-gfx"><Graphics /></div>
+      </div>
+    </main>
+  )
 }
 
 export function Pause() {

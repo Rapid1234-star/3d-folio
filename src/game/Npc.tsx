@@ -2,6 +2,7 @@ import { useContext, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as T from 'three'
 import { car } from './carPhysics'
+import { currentUi, useStore } from '../store'
 import { Bubble, Collide, IslandCtx } from './props'
 import { bake, brass, cedar, cream, half, ink, iron, ModelMesh, type Model } from './district/Model'
 
@@ -136,7 +137,8 @@ export function Npc({ x, z, name, lines, color, trim = '#ffd166', hat = 'cap' }:
   const ambient = lines.length === 0
   useFrame(({ clock, camera }, dt) => {
     const g = root.current
-    if (!g || !skull.current || !hand.current || !jaw.current) return
+    const st = useStore.getState()
+    if (!g || !skull.current || !hand.current || !jaw.current || st.mode !== 'hub' || currentUi(st).simFrozen) return
     const dx = car.x - wx,
       dz = car.z - wz,
       d = Math.hypot(dx, dz, car.y - island.y)

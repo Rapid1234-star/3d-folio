@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { ExtrudeGeometry, Group, MeshStandardMaterial, Shape, Vector2, MathUtils } from 'three'
 import { car } from './carPhysics'
 import { sfx } from '../audio'
-import { useStore } from '../store'
+import { currentUi, useStore } from '../store'
 
 // Hand-drawn sign painter's alphabet. Each glyph is a separate bouncing body.
 const outlines: Record<string, number[][]> = {
@@ -30,10 +30,13 @@ const paints = ['#c2482d','#167577'].map(color=>[face,new MeshStandardMaterial({
 
 export function PlazaLetters() {
   const root = useRef<Group>(null)
+  const awarded = useRef(false)
   const letters = useMemo(()=>Array.from('AAYANDESAI', (key,i)=>({
     key, x:4.4+(i-4.5)*1.79+(i<5?-.54:.54), vx:0, vy:0, vz:0, age:0,
   })), [])
   useFrame((_,delta)=>{
+    const st = useStore.getState()
+    if (st.mode !== 'hub' || currentUi(st).simFrozen) return
     const dt=Math.min(.05,delta)
     let impact=false
     letters.forEach((body,i)=>{
@@ -73,7 +76,10 @@ export function PlazaLetters() {
       }
     })
     if (impact) sfx.bump()
-    if (letters.every((body) => body.age > 0.2)) useStore.getState().unlock('name')
+    if (!awarded.current && letters.every((body) => body.age > 0.2)) {
+      awarded.current = true
+      useStore.getState().unlock('name')
+    }
   })
   return <group ref={root} dispose={null}>
     {letters.map(({key,x},i)=><mesh key={i} position={[x,1.1,12]} geometry={glyphs[key]} material={paints[Number(i>=5)]} />)}

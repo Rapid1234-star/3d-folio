@@ -34,6 +34,7 @@ export function CameraRig() {
   const pos = useRef(new THREE.Vector3(0, 12, 50))
   const lookAt = useRef(new THREE.Vector3())
   const intro = useRef(0)
+  const introSnapped = useRef(false)
   const shift = useRef(0)
   const sheet = useMemo(() => matchMedia('(pointer: coarse), (max-height: 560px), (max-width: 760px)'), [])
   const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)'), [])
@@ -50,13 +51,20 @@ export function CameraRig() {
     const preview = ui.mode === 'ready' || ui.mode === 'loader'
     if (ui.simFrozen && !preview) return
     if (preview) {
-      // slow orbit around the hub behind the start screen
-      if (!reduced.matches) intro.current += dt * 0.12
-      const hub = ISLANDS.hub
-      tmp.set(hub.x + Math.sin(intro.current) * 62, 20, hub.z + Math.cos(intro.current) * 62)
-      look.set(hub.x, 8, hub.z)
-      pos.current.lerp(tmp, 1 - Math.exp(-2 * dt))
-      lookAt.current.lerp(look, 1 - Math.exp(-3 * dt))
+      // Cozy close-up 3/4 spotlight diorama framing the jeep right in Dawn Plaza.
+      if (!reduced.matches) intro.current += dt * 0.24
+      const sway = Math.sin(intro.current) * 0.45
+      tmp.set(car.x - 4.4 + sway, car.y + 3.05, car.z + 5.65)
+      look.set(car.x, car.y + 0.9, car.z)
+      if (!introSnapped.current) {
+        introSnapped.current = true
+        pos.current.copy(tmp)
+        lookAt.current.copy(look)
+      } else {
+        pos.current.lerp(tmp, 1 - Math.exp(-3 * dt))
+        lookAt.current.lerp(look, 1 - Math.exp(-4 * dt))
+      }
+      targetFov = 48
     } else if (ui.cameraScripted) {
       pos.current.lerp(cine.pos, 1 - Math.exp(-cine.k * dt))
       lookAt.current.lerp(cine.look, 1 - Math.exp(-cine.k * 1.4 * dt))
@@ -100,14 +108,13 @@ export function CameraRig() {
     // Frame the vehicle above the bottom sheet without changing the driver's heading.
     const offset = st.kiosk && sheet.matches ? .245 : 0
     shift.current = reduced.matches ? offset : THREE.MathUtils.damp(shift.current, offset, 14, dt)
-    if (preview && !reduced.matches) {
-      cam.setViewOffset(size.width, size.height, -size.width * .23, 0, size.width, size.height)
-    } else if (shift.current > .001) {
+    if (shift.current > .001) {
       cam.setViewOffset(size.width, size.height, 0, size.height * shift.current, size.width, size.height)
     } else if (cam.view?.enabled) cam.clearViewOffset()
     else cam.updateProjectionMatrix()
     live.pin.visible = false
     if (st.kiosk) {
+      building(st.kiosk)
       cam.updateMatrixWorld()
       tmp.copy(anchor)
       if (!offsets[st.kiosk][0]) tmp.y += 2

@@ -127,38 +127,55 @@ function Clouds({ count }: { count: number }) {
   return <instancedMesh ref={ref} args={[G.ico1, mat, data.length]} frustumCulled={false} />
 }
 
-const streak = new THREE.PlaneGeometry(0.045, 1)
+const streak = new THREE.PlaneGeometry(0.055, 1)
 const rainDummy = new THREE.Object3D()
-const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+const rainVert = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+}`
+const rainFrag = /* glsl */ `
+uniform float uOpacity;
+varying vec2 vUv;
+void main() {
+  float x = abs(vUv.x * 2.0 - 1.0);
+  float across = 1.0 - smoothstep(0.0, 1.0, x);
+  float along = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
+  float a = across * along * uOpacity;
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(vec3(0.84, 0.91, 1.0), a);
+}`
 
 function Rain() {
   const quality = useStore((s) => s.quality)
-  const count = quality === 'low' ? 280 : quality === 'high' ? 1400 : 700
+  const count = quality === 'low' ? 320 : quality === 'high' ? 1400 : 800
   const { camera } = useThree()
   const mesh = useRef<THREE.InstancedMesh>(null)
+  const uniforms = useMemo(() => ({ uOpacity: { value: 0 } }), [])
   const drops = useMemo(() => Array.from({ length: count }, () => ({
-    x: (Math.random() - 0.5) * 46,
-    y: Math.random() * 34,
-    z: (Math.random() - 0.5) * 46,
-    speed: 16 + Math.random() * 18,
-    len: 0.7 + Math.random() * 1.6,
+    x: (Math.random() - 0.5) * 48,
+    y: Math.random() * 36,
+    z: (Math.random() - 0.5) * 48,
+    speed: 18 + Math.random() * 18,
+    len: 0.9 + Math.random() * 1.9,
   })), [count])
   useFrame((_, dt) => {
     const m = mesh.current
     if (!m) return
     const wet = live.weather
-    const mat = m.material as THREE.MeshBasicMaterial
-    mat.opacity = wet * 0.55
+    uniforms.uOpacity.value = wet * 0.58
     m.visible = wet > 0.02
-    if (!m.visible) return
+    if (!m.visible || currentUi().simFrozen) return
     const step = Math.min(0.05, dt)
+    const windTilt = 0.08 + Math.min(0.28, Math.abs(car.speed) * 0.006)
     for (let i = 0; i < drops.length; i++) {
       const drop = drops[i]
       drop.y -= step * drop.speed
-      if (drop.y < 0) drop.y += 34
-      rainDummy.position.set(camera.position.x + drop.x, camera.position.y + drop.y - 10, camera.position.z + drop.z)
+      if (drop.y < 0) drop.y += 36
+      rainDummy.position.set(camera.position.x + drop.x, camera.position.y + drop.y - 11, camera.position.z + drop.z)
       rainDummy.lookAt(camera.position.x, rainDummy.position.y, camera.position.z)
-      rainDummy.rotateX(0.55 + Math.min(0.4, Math.abs(car.speed) * 0.01))
+      rainDummy.rotateZ(windTilt)
       rainDummy.scale.set(1, drop.len, 1)
       rainDummy.updateMatrix()
       m.setMatrixAt(i, rainDummy.matrix)
@@ -166,7 +183,7 @@ function Rain() {
     m.instanceMatrix.needsUpdate = true
   })
   return <instancedMesh ref={mesh} args={[streak, undefined, count]} frustumCulled={false}>
-    <meshBasicMaterial color="#d5e6ff" transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
+    <shaderMaterial vertexShader={rainVert} fragmentShader={rainFrag} uniforms={uniforms} transparent depthWrite={false} side={THREE.DoubleSide} />
   </instancedMesh>
 }
 
@@ -248,9 +265,10 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
       w.target = Math.random() < 0.28 ? 1 : 0
     }
     live.weather += (w.target - live.weather) * Math.min(1, dt * 0.35)
-    if (!reduceMotion && live.weather > 0.65) {
+    const reducedNow = matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!reducedNow && live.weather > 0.65) {
       w.wait -= dt
-      if (w.wait <= 0) { w.flash = 0.18; w.wait = 8 }
+      if (w.wait <= 0) { w.flash = 0.25; w.wait = 8 }
     } else w.wait = Math.max(w.wait, 8)
     w.flash = Math.max(0, w.flash - dt)
 
@@ -282,7 +300,9 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
 
     if (sun.current) {
       sun.current.color.copy(smp.light)
-      sun.current.intensity = smp.li * 1.85 * (1 - wet * 0.45) + w.flash * 2.2
+      const baseSun = smp.li * 1.85 * (1 - wet * 0.45)
+      // Photosensitivity-safe cap: lightning flash never exceeds +28% above current sun intensity.
+      sun.current.intensity = baseSun * (1 + Math.min(0.28, w.flash * 1.1))
       sun.current.shadow.radius = 2 + wet * 5
       const center = sun.current.target.position.set(car.x, car.y, car.z)
       sun.current.position.copy(center).addScaledVector(sunDir, 110)

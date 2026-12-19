@@ -24,7 +24,7 @@ function scatter(roadEdge: Clearance) {
     return seed / 4294967296
   }
   const trunks: Instance[] = [], leaves: Instance[] = [], stones: Instance[] = []
-  const blades: Instance[] = [], petals: Instance[] = []
+  const petals: Instance[] = []
   const obstacles: { x: number; z: number; r: number }[] = []
   const obj = new THREE.Object3D()
   function add(batch: Instance[], color: string, x: number, y: number, z: number,
@@ -61,7 +61,7 @@ function scatter(roadEdge: Clearance) {
       const radius = town.r + 1 + rnd() * 6
       const x = town.x + Math.cos(angle) * radius, z = town.z + Math.sin(angle) * radius
       const y = terrainHeight(x, z)
-      if (roadEdge(x, z) < 4 || y < LAKE.y + 1 || (town.id === 'projects' && x < town.x && z < town.z)) continue
+      if (roadEdge(x, z) < 4 || y < LAKE.y + 1 || (town.id === 'projects' && x < town.x && z < town.z) || (town.id === 'skills' && x > town.x && Math.abs(z - town.z) < 18)) continue
       tree(x, y, z, .79 + rnd() * .46)
       for (let j = 0; j < 3; j++) {
         const s = .6 + rnd() * .76
@@ -87,22 +87,19 @@ function scatter(roadEdge: Clearance) {
       }
     }
   }
-  for (let i = 0; i < 5200; i++) {
-    const bank = i < 330
-    const a = rnd() * 6.28, radius = 49 + rnd() * 12
-    const x = bank ? LAKE.x + Math.cos(a) * radius / .83 : (rnd() - .5) * 530
-    const z = bank ? LAKE.z + Math.sin(a) * radius : (rnd() - .5) * 610
+  // Flowers only (Grass.tsx owns all grass blades).
+  for (let i = 0; i < 1400; i++) {
+    const x = (rnd() - .5) * 530
+    const z = (rnd() - .5) * 610
     if (roadEdge(x, z) < 2 || ALL_ISLANDS.some(t => Math.hypot(x - t.x, z - t.z) < t.r - 5)) continue
-    const flower = rnd() < .23, color = ['#fff5db','#ffd452','#ff9270','#ddadff'][i % 4]
-    for (let j = 0; j < 4; j++) {
+    const color = ['#fff5db','#ffd452','#ff9270','#ddadff'][i % 4]
+    for (let j = 0; j < 3; j++) {
       const px = x + rnd() * 3, pz = z + rnd() * 3, y = terrainHeight(px, pz)
-      if (y < LAKE.y - .28) continue
-      const h = (.45 + rnd() * .52) * (bank ? 2.3 : 1)
-      add(blades, bank ? '#83a354' : ['#90bc55','#66a660','#c2ce66'][j % 3], px, y - .08, pz, .7, h, .7)
-      if (flower && !bank) add(petals, color, px, y + h - .1, pz, .21, .145, .21)
+      if (y < LAKE.y + .2) continue
+      add(petals, color, px, y + .35 + rnd() * .25, pz, .21, .145, .21)
     }
   }
-  return { trunks, leaves, stones, blades, petals, obstacles }
+  return { trunks, leaves, stones, petals, obstacles }
 }
 
 const tuft = new THREE.BufferGeometry()
@@ -118,7 +115,8 @@ function Batch({ items, geometry, wind = 0, fraction = 1, shadow = false }: {
 }) {
   const mesh = useRef<THREE.InstancedMesh>(null)
   const time = useMemo(() => ({ value: 0 }), [])
-  useFrame(({ clock }) => { time.value = clock.elapsedTime })
+  const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)'), [])
+  useFrame(({ clock }) => { time.value = reduced.matches ? 0 : clock.elapsedTime })
   useLayoutEffect(() => {
     const m = mesh.current!
     items.forEach(({ matrix, color }, i) => { m.setMatrixAt(i, matrix); m.setColorAt(i, color) })
@@ -151,10 +149,9 @@ export function Meadow({ roadEdge }: { roadEdge: Clearance }) {
     return () => trees.forEach(removeCollider)
   }, [m])
   return <>
-    <Batch items={m.trunks} geometry={bark} shadow />
-    <Batch items={m.leaves} geometry={quality === 'high' ? G.ico1 : G.ico} wind={.14} shadow />
-    <Batch items={m.stones} geometry={G.ico} shadow />
-    {/* Grass.tsx owns the blades so the car trail has one surface to bend. */}
+    <Batch items={m.trunks} geometry={bark} shadow={quality !== 'low'} />
+    <Batch items={m.leaves} geometry={quality === 'high' ? G.ico1 : G.ico} wind={.14} shadow={quality !== 'low'} />
+    <Batch items={m.stones} geometry={G.ico} fraction={quality === 'low' ? .45 : 1} shadow={quality !== 'low'} />
     <Batch items={m.petals} geometry={G.ico} wind={.17} fraction={fraction} />
   </>
 }

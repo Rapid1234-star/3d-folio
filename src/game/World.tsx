@@ -7,18 +7,18 @@ import { Island } from './Islands'
 import { G, glow, toon, wedge } from './materials'
 import { car, placeCar, respawnCar } from './carPhysics'
 import { Label } from './props'
-import { BRIDGES, JUMP, PADS, RAMPS, allDelivered, jumpRings, registerWorld, secretOpen, type Pad } from './worldData'
+import { JUMP, PADS, RAMPS, allDelivered, jumpRings, registerWorld, secretOpen, type Pad } from './worldData'
 import { cine } from './CameraRig'
 import { stepDwell } from './dwell'
 import { currentUi, live, useStore } from '../store'
 import { sfx } from '../audio'
 import { startRace } from './raceControl'
 import { Terrain } from './Terrain'
-import { placeBeside } from './roads'
+import { ROADS, placeBeside, pointAt, tangentAt } from './roads'
 import { PAD_SECONDS } from './carPhysics'
 import { PlazaLetters } from './PlazaLetters'
 import { Knockables } from './Knockables'
-import { EDGE, LAKE, smooth, terrainHeight } from './terrainData'
+import { LAKE, smooth, terrainHeight } from './terrainData'
 
 const lift = PADS.find(p => p.kind === 'race')!
 const publicPads = PADS.filter(p => p.id !== 'secret')
@@ -110,7 +110,7 @@ function BigBeam() {
       {Array.from({ length: 7 }).map((_, i) => (
         <mesh key={i} ref={(m) => { if (m) rings.current[i] = m }} rotation={[Math.PI / 2, 0, 0]}>
           <torusGeometry args={[1, 0.05, 6, 40]} />
-          <meshBasicMaterial color={new THREE.Color('#ffd0a0').multiplyScalar(2)} transparent depthWrite={false} toneMapped={false} />
+          <meshBasicMaterial color="#ffd0a0" transparent depthWrite={false} toneMapped={false} />
         </mesh>
       ))}
     </group>
@@ -335,8 +335,7 @@ function PadSystem() {
       return
     }
     if (ui.inputLocked) return
-    if ((Math.hypot(car.x - LAKE.x, car.z - LAKE.z) < 82 && car.y < LAKE.y - .7) ||
-        Math.max(Math.abs(car.x), Math.abs(car.z)) >= EDGE - 16) {
+    if (Math.hypot(car.x - LAKE.x, car.z - LAKE.z) < 82 && car.y < LAKE.y - .7) {
       respawnCar()
       return
     }
@@ -396,10 +395,14 @@ function buildSparks() {
   const out: { id: string; x: number; y: number; z: number; secret: boolean }[] = []
   let n = 0
   const push = (x: number, z: number, secret: boolean) => out.push({ id: `sp${n++}`, x, y: terrainHeight(x, z) + 1.6, z, secret })
-  for (const d of BRIDGES) {
-    const { b } = d
-    const ts = d.energy ? [0.4, 0.6] : [0.3, 0.5, 0.7]
-    for (const t of ts) push(b.ax + (b.bx - b.ax) * t, b.az + (b.bz - b.az) * t, d.energy)
+  for (const road of ROADS) {
+    if (road.kind !== 'spoke' && road.kind !== 'ring') continue
+    const secret = road.id === 'spoke-secret'
+    const ts = secret ? [0.55, 0.78] : [0.3, 0.55, 0.75]
+    for (const t of ts) {
+      const p = pointAt(road, t)
+      push(p.x, p.z, secret)
+    }
   }
   for (const isl of ALL_ISLANDS) {
     const e = Math.atan2(ISLANDS.hub.z - isl.z, ISLANDS.hub.x - isl.x)
@@ -451,22 +454,42 @@ function Sparks() {
   )
 }
 
-const BOOSTS = ['spoke-about', 'spoke-education', 'ring-contact-resume'].map((id, i) => placeBeside(id, 0.45 + i * 0.04, 0))
+export const BOOST_SPOTS = [
+  { roadId: 'spoke-about', t: 0.45 },
+  { roadId: 'spoke-education', t: 0.56 },
+  { roadId: 'ring-contact-resume', t: 0.28 },
+].map(({ roadId, t }) => {
+  const road = ROADS.find((r) => r.id === roadId)!
+  const p = pointAt(road, t)
+  const tan = tangentAt(road, t)
+  return { ...p, y: terrainHeight(p.x, p.z), yaw: Math.atan2(tan.x, tan.z), roadId, t }
+})
+void placeBeside
 
 function BoostPads() {
-  const armed = useRef<boolean[]>(BOOSTS.map(() => true))
+  const armed = useRef<boolean[]>(BOOST_SPOTS.map(() => true))
   useFrame(() => {
-    BOOSTS.forEach((pad, i) => {
-      const near = Math.hypot(car.x - pad.x, car.z - pad.z) < 3.2 && car.grounded
+    const st = useStore.getState()
+    if (st.mode !== 'hub' || currentUi(st).simFrozen) return
+    BOOST_SPOTS.forEach((pad, i) => {
+      const near = Math.hypot(car.x - pad.x, car.z - pad.z) < 3.4 && car.grounded
       if (near && armed.current[i]) { car.boostT = Math.max(car.boostT, PAD_SECONDS); sfx.turbo(); armed.current[i] = false }
       else if (!near) armed.current[i] = true
     })
   })
   return <>
-    {BOOSTS.map((pad) => <mesh key={pad.x} position={[pad.x, pad.y + 0.08, pad.z]} rotation={[-Math.PI / 2, 0, 0]}>
-      <circleGeometry args={[2.4, 20]} />
-      <meshBasicMaterial color="#7ef0e8" transparent opacity={0.85} />
-    </mesh>)}
+    {BOOST_SPOTS.map((pad, i) => (
+      <group key={i} position={[pad.x, pad.y + 0.08, pad.z]} rotation={[0, pad.yaw, 0]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} material={glow('#1de8ff', 1.15, 0.72)}>
+          <planeGeometry args={[5.2, 5.2]} />
+        </mesh>
+        {[-1.2, 0, 1.2].map((z) => (
+          <mesh key={z} position={[0, 0.02, z]} rotation={[-Math.PI / 2, 0, 0]} material={glow('#e8ffff', 1.25, 0.9)}>
+            <ringGeometry args={[0.9, 1.3, 3, 1, Math.PI / 6]} />
+          </mesh>
+        ))}
+      </group>
+    ))}
   </>
 }
 

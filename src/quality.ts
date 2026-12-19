@@ -1,27 +1,37 @@
 import type { Quality } from './store'
 
 export interface DeviceHints {
-  coarse: boolean; width: number; memory?: number; cores: number
-  renderer: string; reduced: boolean
+  coarse: boolean
+  width: number
+  memory?: number
+  cores: number
+  renderer: string
+  reduced: boolean
+  saveData?: boolean
 }
 
 export function deviceHints(gl: WebGLRenderingContext | WebGL2RenderingContext): DeviceHints {
   const debug = gl.getExtension('WEBGL_debug_renderer_info')
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+  const saveData = Boolean(conn?.saveData || conn?.effectiveType === '2g' || conn?.effectiveType === '3g')
   return {
     coarse: matchMedia('(pointer: coarse)').matches,
     width: Math.min(innerWidth, innerHeight),
     memory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
     cores: navigator.hardwareConcurrency || 4,
-    renderer: debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : '',
+    renderer: debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) ?? '') : '',
     reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    saveData,
   }
 }
 
 export const software = (renderer: string) => /swiftshader|llvmpipe|software|basic render|softpipe/i.test(renderer)
+
+const strongGpu = /geforce|rtx|gtx|radeon rx|radeon (780m|880m|890m)|intel.*arc|apple (m\d|gpu|pro|max|ultra)|adreno (7|8)|snapdragon x/i
+
 export function initialTier(h: DeviceHints): Quality {
-  if (software(h.renderer) || h.cores <= 2 || (h.memory ?? 8) <= 2 || h.width < 500) return 'low'
-  if (!h.coarse && !h.reduced && h.cores >= 8 && (h.memory ?? 4) >= 8 &&
-      /geforce|radeon rx|apple m\d/i.test(h.renderer)) return 'high'
+  if (software(h.renderer) || h.saveData || h.cores <= 2 || (h.memory ?? 8) <= 2 || h.width < 500) return 'low'
+  if (!h.coarse && !h.reduced && h.cores >= 8 && (h.memory ?? 4) >= 8 && strongGpu.test(h.renderer)) return 'high'
   return 'medium'
 }
 
@@ -29,7 +39,7 @@ const lower = (tier: Quality): Quality => tier === 'high' ? 'medium' : 'low'
 export function calibratedTier(h: DeviceHints, samples: number[]) {
   const tier = initialTier(h)
   const sorted = samples.slice().sort((a, b) => a - b)
-  return sorted.length < 5 || sorted[Math.floor(sorted.length * .75)] > 23 ? lower(tier) : tier
+  return sorted.length < 5 || sorted[Math.floor(sorted.length * 0.75)] > 23 ? lower(tier) : tier
 }
 
 // Evaluate whole seconds, not isolated slow frames. After a downgrade wait

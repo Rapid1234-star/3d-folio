@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as T from 'three'
-import { live } from '../../store'
+import { currentUi, live, useStore } from '../../store'
 import type { IslandDef } from '../config'
 import { brass, cream, ink, pi, red, tau } from './Model'
 
@@ -32,7 +32,8 @@ export function Flock({ isl }: { isl: IslandDef }) {
   const pose = useMemo(() => new T.Object3D(), [])
   useFrame(({ clock, camera }) => {
     const mesh = ref.current
-    if (!mesh) return
+    const st = useStore.getState()
+    if (!mesh || st.mode !== 'hub' || currentUi(st).simFrozen) return
     mesh.visible =
       Math.abs(live.hour - 12) < 6.8 &&
       Math.hypot(camera.position.x - isl.x, camera.position.z - isl.z) < (gulls ? 154 : 52)

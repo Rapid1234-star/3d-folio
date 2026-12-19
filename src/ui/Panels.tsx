@@ -33,9 +33,16 @@ const BODY = ['#ff6f61', '#ffb199', '#2bb7b3', '#b69cff', '#ffd166', '#8fd3a6', 
 const ACCENT = ['#ffd166', '#fff1de', '#2b2140', '#2bb7b3', '#ff6f61', '#b69cff', '#9ff3ff', '#ff8fb1']
 
 export function ResetButton() {
-  return <button className="ghost danger" onClick={() => {
-    if (confirm('Reset all progress and race records?')) resetDrive()
-  }}>Reset progress</button>
+  const [armed, setArmed] = useState(false)
+  if (armed) {
+    return (
+      <span className="links" style={{ gap: 6 }}>
+        <button className="ghost danger" onClick={() => { setArmed(false); resetDrive() }}>Confirm reset</button>
+        <button className="ghost" onClick={() => setArmed(false)}>Cancel</button>
+      </span>
+    )
+  }
+  return <button className="ghost danger" onClick={() => setArmed(true)}>Reset progress</button>
 }
 
 export function SectionOverlay({ section, back }: { section?: SectionId; back?: () => void }) {
@@ -164,6 +171,43 @@ export function Achievements() {
         )}
         {bestLap !== null && <p className="sub">Best lap {fmt(bestLap)}</p>}
         <ResetButton />
+    </Panel>
+  )
+}
+
+export function MonumentModal({ onTravel }: { onTravel?: (id: SectionId) => void }) {
+  const open = useStore((s) => s.monumentOpen)
+  const close = useStore((s) => s.setMonumentOpen)
+  const sparks = useStore((s) => s.sparks)
+  const got = useStore((s) => s.achievements)
+  const bestLap = useStore((s) => s.bestLap)
+  const best = useStore((s) => s.best)
+  if (!open) return null
+  return (
+    <Panel label="Dawn Monument" close={() => close(false)}>
+      <p className="eyebrow">All 7 Districts Lit</p>
+      <h2>Dawn Monument</h2>
+      <div className="tags big">
+        <span>{sparks} sparks</span>
+        <span>{got.length}/{ACHIEVEMENTS.length} awards</span>
+        {bestLap !== null && <span>Best lap {fmt(bestLap)}</span>}
+      </div>
+      <h3>Launch</h3>
+      <div className="links">
+        <button className="cta small" onClick={() => { close(false); startRace() }}>Launch Skyline Circuit</button>
+        <button className="ghost" onClick={() => { close(false); onTravel?.('secret') }}>Visit Observatory</button>
+      </div>
+      <h3>Fast travel</h3>
+      <ul className="navlist">
+        {SECTION_ORDER.map((id) => (
+          <li key={id}>
+            <button onClick={() => { close(false); onTravel?.(id) }} style={{ borderLeftColor: ISLANDS[id].accent }}>
+              <b>{SECTIONS[id].kicker}</b><span>{ISLANDS[id].name}</span><Icon name="arrow" size={18} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {best.length > 0 && <><h3>Top circuit times</h3><ol className="board">{best.map((t, i) => <li key={i}>{fmt(t)}</li>)}</ol></>}
     </Panel>
   )
 }

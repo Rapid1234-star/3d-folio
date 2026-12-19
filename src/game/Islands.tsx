@@ -98,10 +98,10 @@ function plaza(m: Model, open: boolean, obstacle: (x: number, z: number, r: numb
   }
   for (const spot of [
     [-13, 17, 1.25],
-    [13, -17, -0.72],
-    [-13, -17, 0.72],
+    [16, -32, -0.45],
+    [-16, -32, 0.45],
   ]) {
-    const parked = settle('hub', spot[0], spot[1], 3.2)
+    const parked = settle('hub', spot[0], spot[1], 4.85)
     const [x, z, a] = [parked.x, parked.z, spot[2]]
     m.at([x, 0, z], a, () => {
       stall(m, x > 0 ? teal : red)
@@ -143,11 +143,12 @@ export function buildDistrict(id: IslandId, open: boolean) {
       const p = settle(id, x, z, r)
       m.at([p.x, 0, p.z], a, () => draw(m))
       obstacle(p.x, p.z, r)
+      return p
     }
     for (const s of [-1, 1]) {
-      place(s * 10.4, 18, 0.48, lamp)
+      const lp = place(s * 10.4, 18, 0.48, lamp)
       place(s * 12.4, 10.4, 1.7, bench, -s * 1.15)
-      m.at([s * 10.4, 0, 18], 0, () => {
+      m.at([lp.x, 0, lp.z], 0, () => {
         m.box(cedar, [s * 1.38, 4.1, 0], [3, 0.17, 0.17])
         m.box(ISLANDS[id].accent, [s * 1.65, 2.77, 0], [1.91, 2.61, 0.14])
         m.jewel(cream, [s * 1.65, 2.88, 0.08], [0.66, 0.86, 0.12])
@@ -492,7 +493,7 @@ export function Island({ isl }: { isl: IslandDef }) {
               key={i}
               x={x}
               z={z}
-              name={['Pip', 'Mina', 'Ren', 'Lio'][i]}
+              name={['Bram', 'Mina', 'Ren', 'Lio'][i]}
               lines={[]}
               color={[teal, red, brass, '#ad88ee'][i]}
               hat={i % 2 ? 'cap' : 'beanie'}

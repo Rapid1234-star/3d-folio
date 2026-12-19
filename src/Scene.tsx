@@ -5,7 +5,7 @@ import { ToneMappingMode } from 'postprocessing'
 import { PCFShadowMap } from 'three'
 import { DevPerf, ShadowWorld } from './game/RenderRig'
 import { currentUi, useStore } from './store'
-import { calibratedTier, deviceHints, initialTier, qualityMonitor } from './quality'
+import { calibratedTier, deviceHints, initialTier, qualityMonitor, software } from './quality'
 import { SkyRig } from './game/Sky'
 import { World } from './game/World'
 import { Circuit } from './game/Circuit'
@@ -47,6 +47,11 @@ function PerformanceMonitor() {
 
   useEffect(() => {
     const hints = deviceHints(gl.getContext())
+    if (software(hints.renderer)) {
+      useStore.setState({ software: true, quality: 'low', qualityTier: 'low' })
+    } else if (useStore.getState().qualityMode === 'auto' && useStore.getState().boot !== 'ready') {
+      useStore.getState().setAutoQuality(initialTier(hints))
+    }
     ceiling.current = initialTier(hints)
     monitor.current = qualityMonitor()
     let cancelled = false, frame = 0, timer = 0, warmup = 0
@@ -114,16 +119,17 @@ export default function Scene() {
   const quality = useStore((s) => s.quality)
   const lost = useStore(s => s.contextLost)
   const q = Q[quality]
+  const dprCap = typeof window !== 'undefined' && window.innerWidth > 2200 ? Math.min(q.dpr, 1.5) : q.dpr
   return (
     <Canvas
       frameloop={lost ? 'never' : 'always'}
       shadows={q.shadow ? { type: PCFShadowMap } : false}
-      dpr={[1, q.dpr]}
+      dpr={[1, dprCap]}
       camera={{ fov: 62, near: 0.5, far: 3200, position: [0, 24, 70] }}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
       style={{ position: 'fixed', inset: 0 }}
     >
-      {import.meta.env.DEV && <DevPerf />}
+      {(import.meta.env.DEV || (typeof location !== 'undefined' && location.search.includes('perf'))) && <DevPerf />}
       <Suspense fallback={null}>
         <PerformanceMonitor />
         <SkyRig cloudCount={q.clouds} shadowSize={q.shadow} />
@@ -134,7 +140,7 @@ export default function Scene() {
         </ShadowWorld>
         <CameraRig />
         {quality === 'high' && (
-          <EffectComposer multisampling={2}>
+          <EffectComposer multisampling={0}>
             <N8AO halfRes quality="medium" aoRadius={1.8} distanceFalloff={0.65} intensity={1.4} color="#352039" />
             <Bloom mipmapBlur intensity={0.34} luminanceThreshold={1.3} luminanceSmoothing={0.25} radius={0.55} />
             <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />

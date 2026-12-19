@@ -10,6 +10,7 @@ export interface UiInput extends UiRuntime {
   garage?: boolean
   achievementsOpen?: boolean
   fastNav?: boolean
+  monumentOpen?: boolean
   map?: boolean
   race?: { phase: string }
   paused?: boolean
@@ -60,7 +61,7 @@ export function deriveUiState(s: UiInput, live: UiRuntime = s): UiState {
   if (phase === 'results' || phase === 'finished') return states.results
   if (s.garage) return states.garage
   if (s.achievementsOpen) return states.achievements
-  if (s.fastNav) return states.fastNav
+  if (s.fastNav || s.monumentOpen) return states.fastNav
   if (s.map) return states.map
   if (s.kiosk === undefined ? s.overlay : s.kiosk) return states.kiosk
   if (live.cine) return states.cine

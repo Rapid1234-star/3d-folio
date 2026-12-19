@@ -13,6 +13,40 @@ import { setMusic, sfx, updateEngine } from '../audio'
 const corners = [[-1, 1], [1, 1], [-1, -1], [1, -1]]
 const ghostPaint = { color: '#9ff3ff', transparent: true, opacity: .25, depthWrite: false }
 
+const flameVert = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`
+const flameFrag = /* glsl */ `
+uniform vec3 uColor;
+uniform vec3 uCore;
+uniform float uTime;
+varying vec2 vUv;
+void main() {
+  float across = abs(vUv.x * 2.0 - 1.0);
+  // Wide rounded mouth at exhaust tip tapering smoothly to a sharp point.
+  float width = pow(max(0.0, 1.0 - vUv.y), 0.72);
+  float edge = smoothstep(width, width * 0.15, across);
+  float flicker = 0.85 + 0.15 * sin(uTime * 38.0 - vUv.y * 14.0);
+  float core = smoothstep(width * 0.52, 0.0, across) * pow(1.0 - vUv.y, 1.25);
+  float alpha = edge * pow(1.0 - vUv.y, 0.9) * flicker;
+  if (alpha < 0.01) discard;
+  vec3 col = mix(uColor, uCore, clamp(core * 1.15, 0.0, 1.0));
+  gl_FragColor = vec4(col * (1.25 + 0.65 * core), alpha * 0.92);
+}`
+const poolFrag = /* glsl */ `
+uniform vec3 uColor;
+varying vec2 vUv;
+void main() {
+  vec2 p = vUv * 2.0 - 1.0;
+  float r = length(vec2(p.x * 0.85, p.y));
+  float a = pow(max(0.0, 1.0 - r), 2.0) * 0.52;
+  if (a < 0.005) discard;
+  gl_FragColor = vec4(uColor * 1.25, a);
+}`
+
 export function CarModel({ custom, ghost = false }: { custom: Customization; ghost?: boolean }) {
   const parts = useMemo(() => coachwork(custom), [custom.body, custom.accent, custom.decal])
   const wheel = useMemo(() => wheelGeometry(custom.wheels, custom.accent), [custom.wheels, custom.accent])
@@ -23,9 +57,15 @@ export function CarModel({ custom, ghost = false }: { custom: Customization; gho
   const aim = useMemo(() => new T.Object3D(), [])
   const wheels = useRef<(T.Group | null)[]>([])
   const flames = useRef<(T.Group | null)[]>([])
-  const flamePaint = useRef<(T.MeshBasicMaterial | null)[]>([])
+  const boostPool = useRef<T.Mesh>(null)
   const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)'), [])
-  const plume = useMemo(() => new T.Color(), [])
+  const flameUniforms = useMemo(() => ({
+    uColor: { value: new T.Color(exhaust.turbo) },
+    uCore: { value: new T.Color('#fff4c4') },
+    uTime: { value: 0 },
+  }), [])
+  const coreMap: Record<string, string> = { turbo: '#fff4c4', pad: '#e3ffff', stack: '#ffd4ef' }
+  const poolUniforms = useMemo(() => ({ uColor: { value: new T.Color(exhaust.turbo) } }), [])
   useEffect(() => () => { Object.values(parts).forEach(g => g.dispose()) }, [parts])
   useEffect(() => () => wheel.dispose(), [wheel])
 
@@ -41,27 +81,34 @@ export function CarModel({ custom, ghost = false }: { custom: Customization; gho
       axle.children[0].rotation.x = car.wheelSpin
     })
     const night = live.hour < 6.5 || live.hour > 18.5
-    if (brakes.current) brakes.current.emissiveIntensity = controls.throttle < 0 ? 4.2 : 1.05
-    if (headlights.current) headlights.current.emissiveIntensity = night ? 2.4 : .72
-    if (light.current) light.current.visible = night
-    if (car.boostKind) plume.set(exhaust[car.boostKind])
+    const rainy = live.weather > 0.3
+    const lampsOn = night || rainy
+    if (brakes.current) brakes.current.emissiveIntensity = controls.throttle < 0 ? 4.4 : car.boosting ? 3.2 : lampsOn ? 1.85 : 1.05
+    if (headlights.current) headlights.current.emissiveIntensity = lampsOn ? 2.6 : .82
+    if (light.current) light.current.visible = lampsOn
+    if (car.boostKind) {
+      flameUniforms.uColor.value.set(exhaust[car.boostKind])
+      flameUniforms.uCore.value.set(coreMap[car.boostKind])
+      flameUniforms.uTime.value = reduced.matches ? 0 : time
+      poolUniforms.uColor.value.set(exhaust[car.boostKind])
+    }
     flames.current.forEach((f, i) => {
       if (!f) return
       f.visible = car.boosting
-      flamePaint.current[i]?.color.copy(plume)
-      f.scale.z = (car.boostKind === 'stack' ? 2.2 : 1.65) + (reduced.matches ? 0 : .2 * Math.sin(time * 36 + i))
+      f.scale.z = (car.boostKind === 'stack' ? 1.48 : car.boostKind === 'pad' ? 1.24 : 1.05) + (reduced.matches ? 0 : .12 * Math.sin(time * 38 + i * 2.1))
     })
+    if (boostPool.current) boostPool.current.visible = car.boosting && car.grounded
   })
 
   return <>
     <group ref={shell}>
       <mesh name="Rally paint and trim" geometry={parts.shell} castShadow={!ghost} receiveShadow={!ghost}>
         {ghost ? <meshBasicMaterial {...ghostPaint} /> :
-          <meshStandardMaterial name="Body / accent / decal" vertexColors roughness={.37} metalness={.14} />}
+          <meshStandardMaterial name="Body / accent / decal" vertexColors roughness={.34} metalness={.18} />}
       </mesh>
       <mesh geometry={parts.glass} castShadow={!ghost}>
         {ghost ? <meshBasicMaterial {...ghostPaint} /> :
-          <meshStandardMaterial name="Twilight glass" vertexColors roughness={.18} metalness={.24} />}
+          <meshStandardMaterial name="Twilight glass" vertexColors roughness={.14} metalness={.28} />}
       </mesh>
       {!ghost && <>
         <mesh geometry={parts.headlights}>
@@ -73,22 +120,33 @@ export function CarModel({ custom, ghost = false }: { custom: Customization; gho
         <primitive object={aim} position={[0, 0, 10]} />
         <spotLight ref={light} target={aim} position={[0, .95, 2.2]} color="#ffebbc" intensity={115} distance={22} angle={.47} penumbra={.75} />
         {[-1, 1].map((side, i) =>
-          <group key={side} ref={g => { flames.current[i] = g }} position={[side * .64, .454, -2.19]}>
-            <mesh position-z={-.59} rotation-x={-Math.PI / 2}>
-              <coneGeometry args={[.23, 1.2, 9]} />
-              <meshBasicMaterial ref={m => { flamePaint.current[i] = m }} transparent opacity={.88} depthWrite={false} toneMapped={false} />
+          <group key={side} ref={g => { flames.current[i] = g }} position={[side * .64, .44, -2.17]} visible={false}>
+            {/* Subtle compact exhaust plumes so the 2 hero taillight ribbons lead the look. */}
+            <mesh position-z={-.48} rotation-x={-Math.PI / 2}>
+              <planeGeometry args={[.30, .96]} />
+              <shaderMaterial vertexShader={flameVert} fragmentShader={flameFrag} uniforms={flameUniforms}
+                transparent depthWrite={false} blending={T.AdditiveBlending} toneMapped={false} side={T.DoubleSide} />
             </mesh>
-            <mesh position-z={-.326} rotation-x={-Math.PI / 2}>
-              <coneGeometry args={[.14, .78, 9]} />
-              <meshBasicMaterial color={[4, 2.4, .75]} toneMapped={false} />
-            </mesh>
-            <mesh rotation-y={Math.PI} position-z={-.1}>
-              <planeGeometry args={[1.65, 1.65]} />
-              <shaderMaterial transparent depthWrite={false} blending={T.AdditiveBlending} uniforms={{ tint: { value: plume } }}
-                vertexShader={`varying vec2 p; void main(){ p=2.*uv-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`}
-                fragmentShader={`varying vec2 p; uniform vec3 tint; void main(){ gl_FragColor=vec4(tint,1.-smoothstep(0.,1.,length(p))); }`} />
+            <group rotation-z={Math.PI / 2}>
+              <mesh position-z={-.48} rotation-x={-Math.PI / 2}>
+                <planeGeometry args={[.30, .96]} />
+                <shaderMaterial vertexShader={flameVert} fragmentShader={flameFrag} uniforms={flameUniforms}
+                  transparent depthWrite={false} blending={T.AdditiveBlending} toneMapped={false} side={T.DoubleSide} />
+              </mesh>
+            </group>
+            <mesh rotation-y={Math.PI} position-z={-.03}>
+              <planeGeometry args={[.52, .52]} />
+              <shaderMaterial transparent depthWrite={false} blending={T.AdditiveBlending} toneMapped={false} uniforms={poolUniforms}
+                vertexShader={flameVert}
+                fragmentShader={poolFrag} />
             </mesh>
           </group>)}
+        {/* Ground bounce glow pool behind the exhaust during boost (no dynamic PointLight). */}
+        <mesh ref={boostPool} position={[0, .06, -3.1]} rotation-x={-Math.PI / 2} visible={false}>
+          <planeGeometry args={[3.4, 4.4]} />
+          <shaderMaterial vertexShader={flameVert} fragmentShader={poolFrag} uniforms={poolUniforms}
+            transparent depthWrite={false} blending={T.AdditiveBlending} toneMapped={false} />
+        </mesh>
       </>}
     </group>
     {corners.map(([side, end], i) =>
@@ -108,9 +166,16 @@ export function Car() {
   const group = useRef<T.Group>(null)
   const blob = useRef<T.Group>(null)
   const custom = useStore((s) => s.custom)
-  const started = useStore(s => s.started)
 
   useEffect(() => {
+    if (group.current) {
+      group.current.position.set(car.x, car.y, car.z)
+      group.current.rotation.set(0, car.h, 0, 'YXZ')
+    }
+    if (blob.current) {
+      blob.current.position.set(car.x, car.y + .052, car.z)
+      blob.current.rotation.set(0, car.h, 0, 'YXZ')
+    }
     if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__sc = { car, live, store: useStore, respawnCar, scene }
     installInput()
     carEvents.onBump = () => sfx.bump()
@@ -138,7 +203,7 @@ export function Car() {
       return
     }
     if (pressed.reset) { pressed.reset = false; if (!locked) respawnCar() }
-    for (let i = 0; i < 2; i++) stepCar(dt / 2, c, locked)
+    for (let i = 0; i < 2; i++) stepCar(dt / 2, c, locked, st.mode)
 
     live.speed = Math.abs(car.speed)
     live.boostKind = car.boostKind
@@ -173,8 +238,8 @@ export function Car() {
   })
 
   return <>
-    <group visible={started} ref={group}><CarModel custom={custom} /></group>
-    <group visible={started} ref={blob}>
+    <group visible ref={group}><CarModel custom={custom} /></group>
+    <group visible ref={blob}>
       <mesh rotation-x={-Math.PI / 2}>
         <planeGeometry args={[3.8, 5.7]} />
         <shaderMaterial transparent depthWrite={false}

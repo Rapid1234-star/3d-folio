@@ -1,13 +1,17 @@
-import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
+import { Component, lazy, Suspense, type ReactNode } from 'react'
 import { Kiosk } from './ui/Kiosk'
 import { HUD } from './ui/HUD'
 import { ValleyMap } from './ui/Minimap'
-import { Achievements, FastNav, Garage, RaceResults, SectionOverlay } from './ui/Panels'
+import { Achievements, FastNav, Garage, MonumentModal, RaceResults, SectionOverlay } from './ui/Panels'
+import { placeCar } from './game/carPhysics'
+import { snapCamera } from './game/CameraRig'
+import { PADS } from './game/worldData'
+import type { SectionId } from './game/config'
 import { TouchControls } from './ui/TouchControls'
 import { Failure, Loader, Pause, Rotate } from './ui/Loader'
 import { currentUi, useStore } from './store'
 import { setMuted } from './audio'
-import { deviceHints, initialTier, software } from './quality'
 import './ui/boot.css'
 
 const Scene = lazy(async () => {
@@ -28,17 +32,25 @@ class Boundary extends Component<{ children: ReactNode }> {
 const portrait = matchMedia('(pointer: coarse) and (orientation: portrait)')
 const rotate = () => useStore.setState({ orientationBlocked: portrait.matches })
 rotate()
-try {
-  const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' })
-  if (!gl) useStore.setState({ boot: 'failed' })
-  else {
-    const hints = deviceHints(gl)
-    const state = useStore.getState()
-    if (software(hints.renderer)) useStore.setState({ software: true, quality: 'low' })
-    else state.setAutoQuality(initialTier(hints))
-    gl.getExtension('WEBGL_lose_context')?.loseContext()
-  }
-} catch { useStore.setState({ boot: 'failed' }) }
+// Lightweight capability check — Scene.tsx owns the single real WebGL2 context.
+if (typeof WebGL2RenderingContext === 'undefined') useStore.setState({ boot: 'failed' })
+
+const showPerf = typeof location !== 'undefined' && new URLSearchParams(location.search).has('perf')
+function PerfOverlay() {
+  const [text, setText] = useState('')
+  useEffect(() => {
+    if (!showPerf) return
+    const id = setInterval(() => {
+      const p = window.__perf
+      const s = useStore.getState()
+      if (!p) return
+      setText(`${p.fps} FPS · ${s.qualityMode}:${s.quality} · dpr ${p.dpr.toFixed(2)} · ${p.calls} calls · ${Math.round(p.triangles / 1000)}k tris`)
+    }, 500)
+    return () => clearInterval(id)
+  }, [])
+  if (!showPerf || !text) return null
+  return <div style={{ position: 'fixed', top: 6, left: '50%', transform: 'translateX(-50%)', zIndex: 99, padding: '4px 10px', borderRadius: 99, background: '#1a1228d9', color: '#ffd166', fontSize: 11, fontFamily: 'monospace', pointerEvents: 'none' }}>{text}</div>
+}
 
 export default function App() {
   const ui = useStore(s => currentUi(s))
@@ -49,10 +61,10 @@ export default function App() {
     function keys(e: KeyboardEvent) {
       if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
       const top = currentUi()
-      const { fastNav, expanded } = useStore.getState()
+      const { fastNav, expanded, garage, achievementsOpen, monumentOpen } = useStore.getState()
       if (e.code === 'KeyM' && (top.mode === 'playing' || top.mode === 'map')) useStore.setState({ map: top.mode !== 'map' })
       else if (e.code === 'Escape' && top.mode === 'map') useStore.setState({ map: false })
-      else if (e.code === 'KeyP' && top.mode === 'paused' && !fastNav && !expanded) useStore.setState({ paused: false })
+      else if (e.code === 'KeyP' && top.mode === 'paused' && !fastNav && !expanded && !garage && !achievementsOpen && !monumentOpen) useStore.setState({ paused: false })
       else if (!top.simFrozen && (e.code === 'KeyP' || (e.key === 'Escape' && top.escape === 'pause'))) {
         e.preventDefault()
         useStore.setState({ paused: true })
@@ -84,8 +96,21 @@ export default function App() {
     <div inert={blocked}>
       {started ? <><HUD /><Kiosk /><TouchControls /></> : <Loader />}
     </div>
-    {lost ? <Failure lost /> : blocked ? <Rotate /> : ui.mode === 'map' ? <ValleyMap /> : ui.mode === 'paused' ? <Pause /> :
+    {lost ? <Failure lost /> : blocked ? <Rotate /> : ui.mode === 'map' ? <ValleyMap onTravel={(id: SectionId) => {
+      const pad = PADS.find((p) => p.section === id)
+      if (!pad) return
+      useStore.setState({ map: false, mode: 'hub' })
+      placeCar(pad.x, pad.y + 0.2, pad.z, Math.atan2(-pad.x, -pad.z))
+      snapCamera()
+    }} /> : ui.mode === 'paused' ? <Pause /> :
       ui.mode === 'race-results' ? <RaceResults /> :
-      <><SectionOverlay /><Garage /><Achievements /><FastNav /></>}
+      <><SectionOverlay /><Garage /><Achievements /><FastNav /><MonumentModal onTravel={(id: SectionId) => {
+        const pad = PADS.find((p) => p.section === id)
+        if (!pad) return
+        useStore.setState({ monumentOpen: false, mode: 'hub' })
+        placeCar(pad.x, pad.y + 0.2, pad.z, Math.atan2(-pad.x, -pad.z))
+        snapCamera()
+      }} /></>}
+    <PerfOverlay />
   </>
 }

@@ -33,6 +33,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'lap', title: 'Lap Legend', desc: 'Finish a time trial.' },
   { id: 'secret', title: 'Star Gazer', desc: 'Find the observatory after lighting every district.' },
   { id: 'name', title: 'Sign Painter', desc: 'Topple every letter on the hub plaza.' },
+  { id: 'starCourier', title: 'Star Courier', desc: 'Complete all 7 districts and visit the Observatory.' },
 ]
 
 export interface RaceState {
@@ -67,6 +68,7 @@ interface State extends Progress {
   garage: boolean
   achievementsOpen: boolean
   fastNav: boolean
+  monumentOpen: boolean
   celebrate: boolean
   toasts: { id: number; text: string; kind?: 'ach' | 'info' }[]
   race: RaceState
@@ -76,6 +78,7 @@ interface State extends Progress {
   setGarage: (v: boolean) => void
   setAchievementsOpen: (v: boolean) => void
   setFastNav: (v: boolean) => void
+  setMonumentOpen: (v: boolean) => void
   setCustom: (c: Partial<Customization>) => void
   setQuality: (q: Quality) => void
   setQualityMode: (mode: Progress['qualityMode']) => void
@@ -115,6 +118,7 @@ export const useStore = create<State>((set, get) => {
     garage: false,
     achievementsOpen: false,
     fastNav: false,
+    monumentOpen: false,
     celebrate: false,
     toasts: [],
     race: { phase: 'idle', lap: 1, cp: 0, lapTimes: [], total: 0, newBest: false },
@@ -130,7 +134,12 @@ export const useStore = create<State>((set, get) => {
     deliver: (id) => {
       const s = get()
       if (id === 'secret') {
-        if (!s.visited.includes('secret')) { set({ visited: [...s.visited, 'secret'] }); get().unlock('secret'); save() }
+        if (!s.visited.includes('secret')) {
+          set({ visited: [...s.visited, 'secret'] })
+          get().unlock('secret')
+          if (SECTION_ORDER.every((k) => s.visited.includes(k))) get().unlock('starCourier')
+          save()
+        }
         return false
       }
       if (s.visited.includes(id)) return false
@@ -142,12 +151,17 @@ export const useStore = create<State>((set, get) => {
       save()
       return true
     },
-    openOverlay: (id) => set(id ? { overlay: id, expanded: true, garage: false, achievementsOpen: false, fastNav: false } : { overlay: null, expanded: false }),
-    setGarage: (v) => set(v ? { garage: true, overlay: null, expanded: false, fastNav: false, achievementsOpen: false } : { garage: false }),
-    setAchievementsOpen: (v) => set(v ? { achievementsOpen: true, garage: false, overlay: null, expanded: false, fastNav: false } : { achievementsOpen: false }),
-    setFastNav: (v) => set(v ? { fastNav: true, overlay: null, expanded: false, garage: false, achievementsOpen: false } : { fastNav: false }),
+    openOverlay: (id) => set(id ? { overlay: id, expanded: true, garage: false, achievementsOpen: false, fastNav: false, monumentOpen: false } : { overlay: null, expanded: false }),
+    setGarage: (v) => set(v ? { garage: true, overlay: null, expanded: false, fastNav: false, achievementsOpen: false, monumentOpen: false } : { garage: false }),
+    setAchievementsOpen: (v) => set(v ? { achievementsOpen: true, garage: false, overlay: null, expanded: false, fastNav: false, monumentOpen: false } : { achievementsOpen: false }),
+    setFastNav: (v) => set(v ? { fastNav: true, overlay: null, expanded: false, garage: false, achievementsOpen: false, monumentOpen: false } : { fastNav: false }),
+    setMonumentOpen: (v) => set(v ? { monumentOpen: true, overlay: null, expanded: false, garage: false, achievementsOpen: false, fastNav: false } : { monumentOpen: false }),
     setCustom: (c) => { set({ custom: { ...get().custom, ...c } }); save() },
-    setQuality: (q) => { set({ quality: get().software ? 'low' : q, qualityTier: q, manualTier: q, qualityMode: 'manual' }); save() },
+    setQuality: (q) => {
+      const next = get().software ? 'low' : q
+      set({ quality: next, qualityTier: next, manualTier: next, qualityMode: 'manual' })
+      save()
+    },
     setQualityMode: (qualityMode) => {
       if (qualityMode === 'manual') return get().setQuality(get().manualTier)
       set({ qualityMode, calibration: get().calibration + 1 })
@@ -203,8 +217,8 @@ export const useStore = create<State>((set, get) => {
       live.cine = false
       resetProgress()
       set({ ...withAliases({ ...defaults(), custom, qualityMode, qualityTier, manualTier, muted }), quality,
-        kiosk: null, overlay: null, expanded: false, paused: false, garage: false, achievementsOpen: false,
-        fastNav: false, celebrate: false, toasts: [], mode: 'hub',
+        kiosk: null, overlay: null, expanded: false, paused: false, map: false, garage: false, achievementsOpen: false,
+        fastNav: false, monumentOpen: false, celebrate: false, toasts: [], mode: 'hub',
         race: { phase: 'idle', lap: 1, cp: 0, lapTimes: [], total: 0, newBest: false } })
     },
   }

@@ -1,5 +1,5 @@
 import { ALL_ISLANDS } from './config'
-import { corridor, onLake, ROADS, type Road } from './roads'
+import { corridor, prepareRoadProfiles } from './roads'
 
 export const LAKE = { x: 188, z: 209, y: -3.65 }
 export const EDGE = 400
@@ -39,32 +39,13 @@ export function meadowHeight(x: number, z: number) {
   return elevation(x, z)
 }
 
-function fitRoad(road: Road) {
-  const steps = 48
-  const length = Math.hypot(road.bx - road.ax, road.bz - road.az) || 1
-  const rise = 0.125 * length / steps
-  const h = Array.from({ length: steps + 1 }, (_, i) => {
-    const t = i / steps
-    const x = road.ax + (road.bx - road.ax) * t
-    const z = road.az + (road.bz - road.az) * t
-    const meadow = elevation(x, z)
-    return onLake(x, z) ? Math.max(meadow, LAKE.y + 1.5) : meadow
-  })
-  h[0] = road.ay
-  h[steps] = road.by
-  for (let pass = 0; pass < 12; pass++) {
-    for (let i = 1; i < steps; i++) h[i] = Math.min(h[i - 1] + rise, Math.max(h[i - 1] - rise, h[i]))
-    for (let i = steps - 1; i > 0; i--) h[i] = Math.min(h[i + 1] + rise, Math.max(h[i + 1] - rise, h[i]))
-  }
-  road.profile = h
-}
-
-for (const road of ROADS) fitRoad(road)
+// Explicit initialization avoids circular imports with roads.ts.
+prepareRoadProfiles(elevation)
 
 function driveHeight(x: number, z: number) {
   const raw = elevation(x, z)
   const road = corridor(x, z)
-  if (!road || (onLake(x, z) && road.blend > 0)) return raw
+  if (!road) return raw
   return raw + (road.height - raw) * (1 - road.blend)
 }
 

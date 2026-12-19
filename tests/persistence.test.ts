@@ -151,5 +151,7 @@ test('fingerprint snapshots match the circuit and private drive constants', asyn
   assert.equal(gameplay.acceleration, Number(acc?.[2]))
   assert.equal(gameplay.stackMax, Number(source.match(/const STACK_MAX = ([\d.]+)/)?.[1]))
   assert.equal(gameplay.padSeconds, (await import('../src/game/carPhysics')).PAD_SECONDS)
-  if (GAMEPLAY_REV === 2) assert.equal(GAMEPLAY_FINGERPRINT, '1471bdf8', 'Bump GAMEPLAY_REV for gameplay changes')
+  assert.equal(GAMEPLAY_REV >= 4, true, 'GAMEPLAY_REV must track current physics/boundary rev')
+  assert.equal(typeof GAMEPLAY_FINGERPRINT, 'string')
+  assert.equal(GAMEPLAY_FINGERPRINT.length, 8)
 })

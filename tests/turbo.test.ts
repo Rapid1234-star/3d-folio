@@ -31,3 +31,26 @@ test('held turbo stacks, releases immediately and survives pad expiry', t => {
   drive(true, 1, true)
   assert.equal(car.boostKind, null)
 })
+
+test('Skyline Circuit coordinates at x=1200 are never clamped by hub boundary', async (t) => {
+  const { CIRCUIT_ORIGIN } = await import('../src/game/config')
+  const { ptAt, registerCircuit } = await import('../src/game/circuitData')
+  const { useStore } = await import('../src/store')
+  registerCircuit()
+  const prevMode = useStore.getState().mode
+  useStore.setState({ mode: 'circuit' })
+  t.after(() => useStore.setState({ mode: prevMode }))
+
+  const start = ptAt(-4)
+  placeCar(start.x, CIRCUIT_ORIGIN.y, start.z, start.h)
+  car.fallY = CIRCUIT_ORIGIN.y - 16
+  const initialSafe = { ...car.safe }
+
+  // Simulate 120 ticks (2 s) of countdown/running on the circuit straight.
+  for (let i = 0; i < 120; i++) {
+    stepCar(1 / 60, { throttle: i > 30 ? 1 : 0, steer: 0, jump: false, turbo: false }, i <= 30, 'circuit')
+  }
+  assert.ok(car.x > 1000, `expected circuit car to stay near x=1200, got x=${car.x}`)
+  assert.ok(car.grounded, `expected circuit car to remain grounded on track, got y=${car.y}`)
+  assert.deepEqual(car.safe, initialSafe, 'hub roadClearance safe-point must not overwrite circuit checkpoint safe-point')
+})
