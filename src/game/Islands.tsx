@@ -84,8 +84,8 @@ function plaza(m: Model, open: boolean, obstacle: (x: number, z: number, r: numb
       m.tube(brass, [s * 1.1, 8.2, 5.12], 0.2, 0.08, 0.2, 6, [half, 0, 0])
     }
     for (let i = 0; i < 3; i++) {
-      m.tube(ink, [-5, 0.34 + i * 0.66, 5.71], 0.9, 0.61, 0.9, 12)
-      m.tube(iron, [-5, 0.65 + i * 0.66, 5.71], 0.55, 0.07, 0.55, 12)
+      m.tube(ink, [-5.8, 0.34 + i * 0.66, 5.71], 0.9, 0.61, 0.9, 12)
+      m.tube(iron, [-5.8, 0.65 + i * 0.66, 5.71], 0.55, 0.07, 0.55, 12)
     }
     m.box(red, [5, 1.42, 5.6], [1.63, 2.84, 1.2])
     m.box(cream, [5, 2.19, 6.23], [1.35, 0.83, 0.12])
@@ -234,22 +234,24 @@ export function buildDistrict(id: IslandId, open: boolean) {
           -0.5,
         )
         break
-      case 'education':
-        place(0, -12, 6.55, (m) => lodge(m, 13, 10, 8.82, '#e7ac79', teal))
-        m.at([0, 0, -12], 0, () => clockTower(m))
+      case 'education': {
+        const main = place(0, -12, 6.55, (m) => lodge(m, 13, 10, 8.82, '#e7ac79', teal))
+        m.at([main.x, 0, main.z], 0, () => clockTower(m))
+        const pillarZ = main.z + 7.51
         for (const s of [-1, 1]) {
           place(s * 11.45, -13, 5.07, (m) => lodge(m, 9.8, 8, 5.5, cream, teal))
           for (let i = 0; i < 2; i++) {
-            const x = s * (1.98 + i * 3.61)
-            m.tube(cream, [x, 3.5, -4.49], 0.46, 7, 0.34)
-            m.tube(iron, [x, 0.38, -4.49], 0.64, 0.83)
-            m.tube(brass, [x, 6.88, -4.49], 0.58, 0.34)
-            obstacle(x, -4.49, 0.6)
+            const x = main.x + s * (1.98 + i * 3.61)
+            m.tube(cream, [x, 3.5, pillarZ], 0.46, 7, 0.34)
+            m.tube(iron, [x, 0.38, pillarZ], 0.64, 0.83)
+            m.tube(brass, [x, 6.88, pillarZ], 0.58, 0.34)
+            obstacle(x, pillarZ, 0.6)
           }
         }
-        m.box(cedar, [0, 7.23, -5.79], [13.6, 0.53, 4.62])
-        m.box(cream, [0, 7.61, -5.79], [13.86, 0.33, 4.93])
+        m.box(cedar, [main.x, 7.23, main.z + 6.21], [13.6, 0.53, 4.62])
+        m.box(cream, [main.x, 7.61, main.z + 6.21], [13.86, 0.33, 4.93])
         break
+      }
       case 'experience':
         for (let i = -1; i <= 1; i++) {
           place(
@@ -451,7 +453,7 @@ export function Island({ isl }: { isl: IslandDef }) {
   const yaw = id === 'hub' ? 0 : Math.atan2(ISLANDS.hub.x - isl.x, ISLANDS.hub.z - isl.z)
   const { model, obstacles } = useMemo(() => buildDistrict(id, unlocked), [id, unlocked])
   const keeper = id === 'hub' ? { name: 'Juno', lines: HUB_LINES } : SECTIONS[id].keeper
-  const pos = id === 'hub' ? { x: 13, z: 19 } : rotate(8.7, 8, yaw)
+  const pos = id === 'hub' ? { x: 15.8, z: 16.5 } : rotate(8.7, 8, yaw)
   const root = useRef<T.Group>(null)
   useEffect(() => {
     if (root.current && id === 'secret') root.current.scale.setScalar(0.01)

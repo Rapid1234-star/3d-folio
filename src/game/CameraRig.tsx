@@ -4,6 +4,8 @@ import * as THREE from 'three'
 import { car } from './carPhysics'
 import { currentUi, live, useStore } from '../store'
 import { ISLANDS, type SectionId } from './config'
+import { terrainHeight } from './terrainData'
+import { queryColliders } from './surfaces'
 
 // Existing landmark centres in district-local space (see Islands.buildDistrict).
 const offsets: Record<SectionId, [number, number]> = {
@@ -27,6 +29,7 @@ export function snapCamera() { snap.v = true }
 
 const tmp = new THREE.Vector3()
 const look = new THREE.Vector3()
+const camOut = new THREE.Vector3()
 
 export function CameraRig() {
   const { camera } = useThree()
@@ -51,11 +54,16 @@ export function CameraRig() {
     const preview = ui.mode === 'ready' || ui.mode === 'loader'
     if (ui.simFrozen && !preview) return
     if (preview) {
-      // Cozy close-up 3/4 spotlight diorama framing the jeep right in Dawn Plaza.
-      if (!reduced.matches) intro.current += dt * 0.24
-      const sway = Math.sin(intro.current) * 0.45
-      tmp.set(car.x - 4.4 + sway, car.y + 3.05, car.z + 5.65)
-      look.set(car.x, car.y + 0.9, car.z)
+      // Front 3/4 hero framing on the Midnight Cherry Diorama using car forward/right vectors.
+      if (!reduced.matches) intro.current += dt * 0.22
+      const sway = Math.sin(intro.current) * 0.36
+      const fx = Math.sin(car.h), fz = Math.cos(car.h)
+      const rx = fz, rz = -fx // car's local right vector
+      const ahead = 8.4
+      const side = -4.2 + sway
+      tmp.set(car.x + fx * ahead + rx * side, car.y + 3.45, car.z + fz * ahead + rz * side)
+      // Shift look target toward viewer-right negative space so Jeep + cherry tree fill left two-thirds.
+      look.set(car.x + rx * 1.65, car.y + 1.05, car.z + rz * 1.65)
       if (!introSnapped.current) {
         introSnapped.current = true
         pos.current.copy(tmp)
@@ -64,7 +72,7 @@ export function CameraRig() {
         pos.current.lerp(tmp, 1 - Math.exp(-3 * dt))
         lookAt.current.lerp(look, 1 - Math.exp(-4 * dt))
       }
-      targetFov = 48
+      targetFov = 44
     } else if (ui.cameraScripted) {
       pos.current.lerp(cine.pos, 1 - Math.exp(-cine.k * dt))
       lookAt.current.lerp(cine.look, 1 - Math.exp(-cine.k * 1.4 * dt))
@@ -98,7 +106,28 @@ export function CameraRig() {
       targetFov = 62 + portrait * 15 + Math.min(sp / 52, 1) * 10 + kick * 6
     }
 
-    camera.position.copy(pos.current)
+    camOut.copy(pos.current)
+    // Hub camera occlusion & terrain-floor clamp so rocks/cliffs never swallow the viewport.
+    if (!preview && !ui.cameraScripted && st.mode === 'hub') {
+      const ox = car.x, oz = car.z
+      const dx = camOut.x - ox, dz = camOut.z - oz
+      let safeT = 1
+      for (let s = 1; s <= 5; s++) {
+        const f = s / 5
+        const sx = ox + dx * f, sz = oz + dz * f
+        const near = queryColliders(sx, sz, 2.2)
+        const hit = near.some((o) => (!o.enabled || o.enabled()) && o.r > 0.7 && (sx - o.x) ** 2 + (sz - o.z) ** 2 < (o.r + 0.85) ** 2 && car.y < 18)
+        if (hit && f > 0.35) { safeT = Math.max(0.35, f - 0.12); break }
+      }
+      if (safeT < 1) {
+        camOut.x = ox + dx * safeT
+        camOut.z = oz + dz * safeT
+        camOut.y = Math.max(camOut.y, car.y + 3.2 + (1 - safeT) * 4.2)
+      }
+      const floor = terrainHeight(camOut.x, camOut.z)
+      if (camOut.y < floor + 1.6) camOut.y = floor + 1.6
+    }
+    camera.position.copy(camOut)
     if (kick) camera.position.y += .035 * kick * Math.sin(clock.elapsedTime * 42)
     if (car.landKick > 0.05 && st.started && !reduced.matches) {
       camera.position.y += (Math.random() - 0.5) * car.landKick * 0.5

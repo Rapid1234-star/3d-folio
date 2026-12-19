@@ -7,6 +7,7 @@ import { car } from './carPhysics'
 import { SECTION_ORDER } from './config'
 import { currentUi, useStore } from '../store'
 import { sfx } from '../audio'
+import { Explosions, triggerExplosion } from './Explosions'
 
 const QUIPS = [
   'That crate was minding the verge.',
@@ -19,7 +20,7 @@ const QUIPS = [
   'Express lane cleared.',
 ]
 
-type PropKind = 'cone' | 'crate' | 'barrel' | 'mailbox'
+type PropKind = 'cone' | 'crate' | 'barrel' | 'mailbox' | 'hazard'
 interface PropDef {
   kind: PropKind
   x: number
@@ -29,14 +30,18 @@ interface PropDef {
 }
 
 const RAW_SPECS: { road: string; t: number; side: number; kind: PropKind }[] = [
-  { road: 'spoke-about', t: 0.30, side: -10.5, kind: 'crate' },
+  { road: 'spoke-about', t: 0.28, side: -10.5, kind: 'crate' },
+  { road: 'spoke-about', t: 0.30, side: -10.5, kind: 'hazard' },
   { road: 'spoke-about', t: 0.32, side: -10.5, kind: 'cone' },
-  { road: 'spoke-skills', t: 0.34, side: 10.5, kind: 'barrel' },
+  { road: 'spoke-skills', t: 0.34, side: 10.5, kind: 'hazard' },
+  { road: 'spoke-skills', t: 0.36, side: 10.5, kind: 'barrel' },
   { road: 'ring-about-skills', t: 0.42, side: -9.5, kind: 'cone' },
-  { road: 'spoke-projects', t: 0.36, side: -10.5, kind: 'crate' },
+  { road: 'spoke-projects', t: 0.36, side: -10.5, kind: 'hazard' },
+  { road: 'spoke-projects', t: 0.38, side: -10.5, kind: 'crate' },
   { road: 'spoke-education', t: 0.40, side: 10.5, kind: 'barrel' },
   { road: 'spoke-contact', t: 0.45, side: -10.5, kind: 'mailbox' },
-  { road: 'spoke-resume', t: 0.48, side: 10.5, kind: 'cone' },
+  { road: 'spoke-resume', t: 0.48, side: 10.5, kind: 'hazard' },
+  { road: 'spoke-resume', t: 0.50, side: 10.5, kind: 'cone' },
 ]
 
 const SPOTS: PropDef[] = RAW_SPECS.map((spec, i) => {
@@ -68,6 +73,15 @@ function PropModel({ kind }: { kind: PropKind }) {
       <>
         <mesh position={[0, 0.56, 0]} castShadow><cylinderGeometry args={[0.38, 0.38, 1.12, 10]} /><meshStandardMaterial color="#2b8fa3" roughness={0.6} /></mesh>
         <mesh position={[0, 0.56, 0]}><cylinderGeometry args={[0.40, 0.40, 0.16, 10]} /><meshStandardMaterial color="#ffd166" roughness={0.5} /></mesh>
+      </>
+    )
+  }
+  if (kind === 'hazard') {
+    return (
+      <>
+        <mesh position={[0, 0.58, 0]} castShadow><cylinderGeometry args={[0.42, 0.42, 1.16, 10]} /><meshStandardMaterial color="#e84a45" roughness={0.48} /></mesh>
+        <mesh position={[0, 0.72, 0]}><cylinderGeometry args={[0.44, 0.44, 0.16, 10]} /><meshStandardMaterial color="#ffd166" emissive="#ff9f40" emissiveIntensity={0.45} roughness={0.4} /></mesh>
+        <mesh position={[0, 0.42, 0]}><cylinderGeometry args={[0.44, 0.44, 0.14, 10]} /><meshStandardMaterial color="#2b2140" roughness={0.8} /></mesh>
       </>
     )
   }
@@ -118,8 +132,15 @@ export function Knockables() {
           b.vy = 7.5 + Math.min(6, Math.abs(car.speed) * 0.14)
           b.vrx = 4 + (i % 3) * 1.5
           b.vrz = (i % 2 ? 1 : -1) * 5
+          if (spot.kind === 'hazard') {
+            triggerExplosion(spot.x, spot.y, spot.z, '#ff6854')
+            st.toast('BOOM! Hazard barrel cleared.')
+            g.visible = false
+          } else {
+            triggerExplosion(spot.x, spot.y, spot.z, spot.kind === 'barrel' ? '#45b8cc' : '#e0a56b')
+            st.toast(spot.quip)
+          }
           sfx.bump()
-          st.toast(spot.quip)
         }
         g.position.set(spot.x, spot.y, spot.z)
         g.rotation.set(0, i * 0.5, 0)
@@ -147,6 +168,7 @@ export function Knockables() {
       } else if (Math.hypot(car.x - spot.x, car.z - spot.z) > 4.5) {
         b.active = false
         b.age = 0
+        g.visible = true
         g.position.set(spot.x, spot.y, spot.z)
         g.rotation.set(0, i * 0.5, 0)
       }
@@ -167,6 +189,7 @@ export function Knockables() {
   })
 
   return <>
+    <Explosions />
     {SPOTS.map((spot, i) => (
       <group key={i} ref={(el) => { refs.current[i] = el }} position={[spot.x, spot.y, spot.z]}>
         <PropModel kind={spot.kind} />

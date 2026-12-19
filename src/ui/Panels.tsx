@@ -125,7 +125,7 @@ export function Garage() {
   const set = useStore((s) => s.setGarage)
   const c = useStore((s) => s.custom)
   const setCustom = useStore((s) => s.setCustom)
-  const starPaint = useStore((s) => s.achievements.includes('secret'))
+  const starUnlocked = useStore((s) => s.achievements.includes('starCourier'))
   if (!open) return null
   const wheels: WheelStyle[] = ['classic', 'spoked', 'chunky']
   const decals: Decal[] = ['none', 'stripe', 'dots', 'star']
@@ -134,13 +134,18 @@ export function Garage() {
         <p className="eyebrow">Garage</p>
         <h2>Customize your car</h2>
         <h3>Body</h3>
-        <div className="swatches">{[...BODY, ...(starPaint ? ['#f4d27a'] : [])].map((k) => <button key={k} aria-pressed={c.body === k} className={c.body === k ? 'on' : ''} style={{ background: k }} onClick={() => setCustom({ body: k })} aria-label={`Body ${k}`} />)}</div>
+        <div className="swatches">{[...BODY, ...(starUnlocked ? ['#f4d27a'] : [])].map((k) => <button key={k} aria-pressed={c.body === k} className={c.body === k ? 'on' : ''} style={{ background: k }} onClick={() => setCustom({ body: k })} aria-label={`Body ${k}`} />)}</div>
         <h3>Accent</h3>
         <div className="swatches">{ACCENT.map((k) => <button key={k} aria-pressed={c.accent === k} className={c.accent === k ? 'on' : ''} style={{ background: k }} onClick={() => setCustom({ accent: k })} aria-label={`Accent ${k}`} />)}</div>
         <h3>Wheels</h3>
         <div className="seg">{wheels.map((w) => <button key={w} aria-pressed={c.wheels === w} className={c.wheels === w ? 'on' : ''} onClick={() => setCustom({ wheels: w })}>{w}</button>)}</div>
         <h3>Decal</h3>
         <div className="seg">{decals.map((d) => <button key={d} aria-pressed={c.decal === d} className={c.decal === d ? 'on' : ''} onClick={() => setCustom({ decal: d })}>{d}</button>)}</div>
+        <h3>Turbo trail</h3>
+        <div className="seg">
+          <button aria-pressed={(c.trail ?? 'classic') === 'classic'} className={(c.trail ?? 'classic') === 'classic' ? 'on' : ''} onClick={() => setCustom({ trail: 'classic' })}>classic</button>
+          <button disabled={!starUnlocked} aria-pressed={c.trail === 'star'} className={c.trail === 'star' ? 'on' : ''} onClick={() => setCustom({ trail: 'star' })}>{starUnlocked ? 'star' : 'star (Observatory)'}</button>
+        </div>
         <button className="cta small" onClick={() => set(false)}>Done</button>
     </Panel>
   )
@@ -196,6 +201,7 @@ export function MonumentModal({ onTravel }: { onTravel?: (id: SectionId) => void
       <div className="links">
         <button className="cta small" onClick={() => { close(false); startRace() }}>Launch Skyline Circuit</button>
         <button className="ghost" onClick={() => { close(false); onTravel?.('secret') }}>Visit Observatory</button>
+        <button className="ghost" onClick={() => { close(false); useStore.getState().setCelebrate(true) }}>Watch unlock</button>
       </div>
       <h3>Fast travel</h3>
       <ul className="navlist">

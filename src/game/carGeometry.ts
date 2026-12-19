@@ -10,7 +10,49 @@ const tread = '#2d2a42'
 const alloy = '#cdd5e6'
 const ivory = '#fff1d6'
 const amber = '#ffbe45'
+const tealTrim = '#23b6b8'
+const pearl = '#f4f6fc'
+const navy = '#1c3b5e'
 const half = Math.PI / 2
+
+/** Original Sky Courier geometric twin-wing crest framing a 4-point compass spark (100% original IP). */
+function wingCrest(
+  add: (shape: T.BufferGeometry, color: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number) => void,
+  sbox: (c: string, w: number, h: number, d: number, ...pose: number[]) => void,
+  scale: number,
+  x: number, y: number, z: number,
+  rx = 0, ry = 0, rz = 0,
+) {
+  const mkShape = (pts: [number, number][]) => {
+    const sh = new T.Shape()
+    pts.forEach(([px, py], i) => (i ? sh.lineTo(px * scale, py * scale) : sh.moveTo(px * scale, py * scale)))
+    sh.closePath()
+    return new T.ShapeGeometry(sh)
+  }
+  const cosX = Math.cos(rx), sinX = Math.sin(rx)
+  const local = (lx: number, ly: number, lz: number): [number, number, number] => [
+    x + lx,
+    y + ly * cosX - lz * sinX,
+    z + ly * sinX + lz * cosX,
+  ]
+  // Clean 3-plane swept origami wings (left deep navy-teal, right warm ivory-pearl)
+  const blades: [number, number][][] = [
+    [[0.12, 0.02], [0.56, 0.34], [0.46, 0.14], [0.12, -0.06]],
+    [[0.10, -0.08], [0.48, 0.10], [0.39, -0.06], [0.10, -0.14]],
+    [[0.08, -0.16], [0.34, -0.10], [0.26, -0.22], [0.06, -0.21]],
+  ]
+  for (const pts of blades) {
+    const leftPts = pts.map(([px, py]): [number, number] => [-px, py])
+    const [lx, ly, lz] = local(0, 0, 0.012)
+    add(mkShape(leftPts), navy, lx, ly, lz, rx, ry, rz)
+    add(mkShape(pts), pearl, lx, ly, lz, rx, ry, rz)
+  }
+  // Open 4-point compass spark diamond at center
+  const spark = mkShape([[0, 0.24], [0.085, 0], [0, -0.24], [-0.085, 0]])
+  const [sx, sy, sz] = local(0, 0.02 * scale, 0.018)
+  add(spark, amber, sx, sy, sz, rx, ry, rz)
+  sbox(ink, 0.06 * scale, 0.06 * scale, 0.02, ...local(0, 0.02 * scale, 0.01))
+}
 
 function shade(hex: string, factor: number) {
   return '#' + new T.Color(hex).multiplyScalar(factor).getHexString()
@@ -111,9 +153,11 @@ export function coachwork({ body, accent, decal }: Customization) {
     }
   }
 
-  // Sculpted rugged hood + dark armored center insert + cowl + wipers
-  rbox(body, 1.38, 0.075, 0.96, 0.028, 0, 1.10, 1.36, 0.06)
-  rbox(ink, 0.72, 0.042, 0.62, 0.018, 0, 1.132, 1.44, 0.06)
+  // Sculpted rugged hood + power bulge + dark cowl + wipers + original twin-wing courier hood emblem
+  rbox(body, 1.42, 0.085, 1.00, 0.032, 0, 1.11, 1.36, 0.06)
+  rbox(ink, 0.72, 0.044, 0.62, 0.018, 0, 1.145, 1.44, 0.06)
+  sbox(pearl, 0.66, 0.016, 0.04, 0, 1.168, 1.72, 0.06)
+  wingCrest(add, sbox, 0.42, 0, 1.178, 1.44, -half + 0.06, 0, 0)
   sbox(ink, 1.48, 0.045, 0.16, 0, 1.12, 0.90, 0.05)
   for (const s of [-1, 1]) sbox(ink, 0.44, 0.022, 0.024, s * 0.28 - 0.1, 1.148, 0.88, 0, 0.14, 0.06)
 
@@ -156,8 +200,19 @@ export function coachwork({ body, accent, decal }: Customization) {
     sbox(ink, 0.16, 0.092, 0.12, x, 1.848, 0.36)
     headlights.sbox(amber, 0.12, 0.056, 0.036, x, 1.848, 0.422)
   }
-  // Slim rear roll-bar diagonal tie & cargo deck lip
-  sbox(slate, 1.24, 0.08, 0.56, 0, 1.135, -1.56)
+  // Sleek rear roll-bar cargo deck + subtle next-gen pearl/obsidian/cyan aero styling (original IP)
+  sbox(ink, 1.34, 0.085, 0.58, 0, 1.138, -1.56)
+  for (const s of [-1, 1]) {
+    sbox(pearl, 0.34, 0.04, 0.42, s * 0.54, 1.186, -1.58)
+    sbox(tealTrim, 0.05, 0.036, 0.38, s * 0.36, 1.188, -1.58)
+    // Minimal angled vent louvers (no trademark symbols)
+    for (let v = 0; v < 3; v++) sbox(slate, 0.22, 0.02, 0.045, s * 0.54, 1.21, -1.46 - v * 0.11, 0, s * 0.22, 0)
+  }
+  sbox(ink, 0.62, 0.045, 0.26, 0, 1.19, -1.58)
+  sbox(tealTrim, 0.46, 0.022, 0.04, 0, 1.215, -1.70)
+  // Low-profile rear aero lip spoiler
+  rbox(ink, 1.42, 0.06, 0.22, 0.02, 0, 1.82, -0.94, 0.12)
+  for (const s of [-1, 1]) sbox(tealTrim, 0.08, 0.026, 0.24, s * 0.64, 1.83, -0.94, 0.12)
 
   // ── 3. Bold angular fender flares, rock sliders, mirrors & side details ──
   for (const s of [-1, 1]) {
@@ -215,6 +270,12 @@ export function coachwork({ body, accent, decal }: Customization) {
   sbox(ink, 0.56, 0.21, 0.045, 0, 0.80, -2.05)
   sbox(ivory, 0.50, 0.16, 0.028, 0, 0.80, -2.072)
   for (let i = -1; i <= 1; i++) sbox(ink, 0.056, 0.082, 0.014, i * 0.11, 0.80, -2.086, 0, 0, -0.22)
+  // Original Sky Courier pearl/teal tailgate trim + small twin-wing crest badge above plate
+  for (const s of [-1, 1]) {
+    sbox(pearl, 0.34, 0.045, 0.032, s * 0.36, 0.63, -2.072)
+    sbox(tealTrim, 0.22, 0.026, 0.024, s * 0.36, 0.60, -2.076)
+  }
+  wingCrest(add, sbox, 0.28, 0, 1.00, -2.072, 0, Math.PI, 0)
 
   // ── 6. Decals (open roof center + hood panel!) ──
   if (decal === 'stripe') {

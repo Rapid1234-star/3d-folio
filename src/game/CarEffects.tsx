@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as T from 'three'
 import { car } from './carPhysics'
-import { currentUi } from '../store'
+import { currentUi, live } from '../store'
 import { groundAt } from './surfaces'
 
 const smokeCount = 48, markCount = 144
@@ -28,8 +28,9 @@ export function CarEffects() {
     const s = state
     s.timer -= dt
     const skid = car.grounded && car.drifting
-    if (s.timer <= 0 && car.grounded && Math.abs(car.speed) > 9) {
-      s.timer = skid ? .026 : .085
+    const rainy = live.weather > 0.25
+    if (s.timer <= 0 && car.grounded && Math.abs(car.speed) > (rainy ? 4 : 9)) {
+      s.timer = skid ? .026 : rainy ? .045 : .085
       const sin = Math.sin(car.h), cos = Math.cos(car.h)
       for (let i = 0; i < 2; i++) {
         const side = i ? 1 : -1
@@ -39,9 +40,9 @@ export function CarEffects() {
         at.y = y + .044
         const p = s.puffs[s.puffIndex]
         p.age = 0; p.side = side
-        p.size = (skid ? .31 : .135) * (.7 + Math.random() * .5)
+        p.size = (skid ? .31 : rainy ? .22 : .135) * (.7 + Math.random() * .5)
         p.p.copy(at)
-        p.color.set(skid ? '#f5eaff' : '#efc998')
+        p.color.set(skid ? '#f5eaff' : rainy ? '#d8ecff' : '#efc998')
         s.puffIndex = (s.puffIndex + 1) % smokeCount
         const last = s.last[i]
         const length = last.distanceTo(at)

@@ -6,6 +6,7 @@ import { ALL_ISLANDS } from './config'
 import { addCollider, removeCollider } from './surfaces'
 import { LAKE, terrainHeight } from './terrainData'
 import { G } from './materials'
+import { project, ROADS } from './roads'
 
 type Clearance = (x: number, z: number) => number
 type Instance = { matrix: THREE.Matrix4; color: THREE.Color }
@@ -69,22 +70,27 @@ function scatter(roadEdge: Clearance) {
       }
     }
   }
+  const runways = ROADS.filter((r) => r.kind === 'runway')
+  const nearRunway = (x: number, z: number, margin: number) =>
+    runways.some((r) => project(r, x, z).lateral < r.half + margin)
   for (let i = 0; i < 2100; i++) {
     const x = (rnd() - .5) * 698, z = (rnd() - .5) * 698
     const y = terrainHeight(x, z)
-    if (y < LAKE.y || y > 44 || roadEdge(x, z) < 5 ||
+    if (y < LAKE.y || y > 44 || roadEdge(x, z) < 5 || nearRunway(x, z, 11) ||
       ALL_ISLANDS.some(t => Math.hypot(x - t.x, z - t.z) < t.r + 3)) continue
     const grove = Math.sin(x * .073) * Math.cos(z * .071) + .38 * Math.sin(z * .19 - x * .09)
     if (grove > .13 && y > LAKE.y + .7 && !obstacles.some(o => (o.x-x)**2 + (o.z-z)**2 < 64)) {
       tree(x, y, z, .8 + rnd() * .88)
     } else if (rnd() < .57) {
       const stone = rnd() < .42 || y > 19
-      const s = (.45 + rnd() * 1.1) * (y > 19 ? 2.9 : 1)
+      // Keep hillside boulders dramatic yet proportionate; register colliders on large rocks.
+      const s = (.45 + rnd() * 1.1) * (y > 19 ? 1.65 : 1)
       for (let j = 0; j < 3; j++) {
         const r = s * (1 - j * .25)
         add(stone ? stones : leaves, stone ? ['#947b78','#c19e8d','#eed0a9'][j] : species[0][j],
           x + j * .77 * s, y + .3 * r, z + rnd() * s, r * 1.34, r * (.65 + rnd() * .5), r, rnd() * 6, rnd() * .5)
       }
+      if (stone && s > 1.1) obstacles.push({ x: x + s * 0.4, z, r: s * 0.95 })
     }
   }
   // Flowers only (Grass.tsx owns all grass blades).
@@ -151,7 +157,7 @@ export function Meadow({ roadEdge }: { roadEdge: Clearance }) {
   return <>
     <Batch items={m.trunks} geometry={bark} shadow={quality !== 'low'} />
     <Batch items={m.leaves} geometry={quality === 'high' ? G.ico1 : G.ico} wind={.14} shadow={quality !== 'low'} />
-    <Batch items={m.stones} geometry={G.ico} fraction={quality === 'low' ? .45 : 1} shadow={quality !== 'low'} />
+    <Batch items={m.stones} geometry={G.ico} fraction={1} shadow={quality !== 'low'} />
     <Batch items={m.petals} geometry={G.ico} wind={.17} fraction={fraction} />
   </>
 }

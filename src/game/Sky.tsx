@@ -5,6 +5,7 @@ import { currentUi, live, useStore } from '../store'
 import { G } from './materials'
 
 import { car } from './carPhysics'
+import { terrainHeight } from './terrainData'
 
 const DAY_SECONDS = 720
 const PRESETS = [7, 12, 16, 18.75, 22]
@@ -104,7 +105,7 @@ function Clouds({ count }: { count: number }) {
 
   useFrame(({ clock }) => {
     const m = ref.current
-    if (!m) return
+    if (!m || currentUi().simFrozen) return
     const t = clock.elapsedTime
     const cx = camera.position.x
     const cz = camera.position.z
@@ -127,7 +128,8 @@ function Clouds({ count }: { count: number }) {
   return <instancedMesh ref={ref} args={[G.ico1, mat, data.length]} frustumCulled={false} />
 }
 
-const streak = new THREE.PlaneGeometry(0.055, 1)
+const streak = new THREE.PlaneGeometry(0.068, 1)
+const splashGeo = new THREE.RingGeometry(0.28, 0.34, 14)
 const rainDummy = new THREE.Object3D()
 const rainVert = /* glsl */ `
 varying vec2 vUv;
@@ -141,34 +143,41 @@ varying vec2 vUv;
 void main() {
   float x = abs(vUv.x * 2.0 - 1.0);
   float across = 1.0 - smoothstep(0.0, 1.0, x);
-  float along = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
+  float along = smoothstep(0.0, 0.22, vUv.y) * (1.0 - smoothstep(0.58, 1.0, vUv.y));
   float a = across * along * uOpacity;
   if (a < 0.01) discard;
-  gl_FragColor = vec4(vec3(0.84, 0.91, 1.0), a);
+  gl_FragColor = vec4(vec3(0.86, 0.94, 1.0), a);
 }`
 
 function Rain() {
   const quality = useStore((s) => s.quality)
   const count = quality === 'low' ? 320 : quality === 'high' ? 1400 : 800
+  const splashCount = quality === 'low' ? 0 : quality === 'high' ? 48 : 28
   const { camera } = useThree()
   const mesh = useRef<THREE.InstancedMesh>(null)
+  const splashMesh = useRef<THREE.InstancedMesh>(null)
   const uniforms = useMemo(() => ({ uOpacity: { value: 0 } }), [])
   const drops = useMemo(() => Array.from({ length: count }, () => ({
     x: (Math.random() - 0.5) * 48,
     y: Math.random() * 36,
     z: (Math.random() - 0.5) * 48,
-    speed: 18 + Math.random() * 18,
-    len: 0.9 + Math.random() * 1.9,
+    speed: 22 + Math.random() * 20,
+    len: 1.4 + Math.random() * 2.2,
   })), [count])
+  const splashes = useMemo(() => Array.from({ length: splashCount }, () => ({
+    age: Math.random(),
+    x: 0, z: 0, y: 0,
+  })), [splashCount])
   useFrame((_, dt) => {
     const m = mesh.current
     if (!m) return
     const wet = live.weather
-    uniforms.uOpacity.value = wet * 0.58
+    uniforms.uOpacity.value = wet * 0.72
     m.visible = wet > 0.02
+    if (splashMesh.current) splashMesh.current.visible = wet > 0.12 && splashCount > 0
     if (!m.visible || currentUi().simFrozen) return
     const step = Math.min(0.05, dt)
-    const windTilt = 0.08 + Math.min(0.28, Math.abs(car.speed) * 0.006)
+    const windTilt = 0.10 + Math.min(0.32, Math.abs(car.speed) * 0.007)
     for (let i = 0; i < drops.length; i++) {
       const drop = drops[i]
       drop.y -= step * drop.speed
@@ -181,13 +190,41 @@ function Rain() {
       m.setMatrixAt(i, rainDummy.matrix)
     }
     m.instanceMatrix.needsUpdate = true
+
+    if (splashMesh.current && splashCount > 0) {
+      for (let i = 0; i < splashCount; i++) {
+        const sp = splashes[i]
+        sp.age += step * 2.4
+        if (sp.age >= 1) {
+          sp.age = 0
+          sp.x = car.x + (Math.random() - 0.5) * 34
+          sp.z = car.z + (Math.random() - 0.5) * 34
+          sp.y = (useStore.getState().mode === 'hub' ? terrainHeight(sp.x, sp.z) : car.y) + 0.08
+        }
+        const s = 0.35 + sp.age * 1.9
+        rainDummy.position.set(sp.x, sp.y, sp.z)
+        rainDummy.rotation.set(-Math.PI / 2, 0, 0)
+        rainDummy.scale.setScalar(s)
+        rainDummy.updateMatrix()
+        splashMesh.current.setMatrixAt(i, rainDummy.matrix)
+      }
+      splashMesh.current.instanceMatrix.needsUpdate = true
+    }
   })
-  return <instancedMesh ref={mesh} args={[streak, undefined, count]} frustumCulled={false}>
-    <shaderMaterial vertexShader={rainVert} fragmentShader={rainFrag} uniforms={uniforms} transparent depthWrite={false} side={THREE.DoubleSide} />
-  </instancedMesh>
+  return <>
+    <instancedMesh ref={mesh} args={[streak, undefined, count]} frustumCulled={false}>
+      <shaderMaterial vertexShader={rainVert} fragmentShader={rainFrag} uniforms={uniforms} transparent depthWrite={false} side={THREE.DoubleSide} />
+    </instancedMesh>
+    {splashCount > 0 && (
+      <instancedMesh ref={splashMesh} args={[splashGeo, undefined, splashCount]} frustumCulled={false}>
+        <meshBasicMaterial color="#d8ecff" transparent opacity={0.30} depthWrite={false} side={THREE.DoubleSide} />
+      </instancedMesh>
+    )}
+  </>
 }
 
 export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowSize: number }) {
+  const started = useStore((s) => s.started)
   const { scene, camera } = useThree()
   const dome = useRef<THREE.Mesh>(null)
   const stars = useRef<THREE.Points>(null)
@@ -295,8 +332,10 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
     fog.color.copy(smp.fog)
     fog.near = 75 - wet * 45
     fog.far = 540 - wet * 250
-    if (scene.background === null || !(scene.background as THREE.Color).isColor) scene.background = new THREE.Color()
-    ;(scene.background as THREE.Color).copy(smp.bottom)
+    if (started) {
+      if (scene.background === null || !(scene.background as THREE.Color).isColor) scene.background = new THREE.Color()
+      ;(scene.background as THREE.Color).copy(smp.bottom)
+    }
 
     if (sun.current) {
       sun.current.color.copy(smp.light)
@@ -338,19 +377,21 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
         <orthographicCamera attach="shadow-camera" args={[-extent, extent, extent, -extent, 1, 220]} />
       </directionalLight>
       {/* Last opaque draw: depth rejects sky fragments behind terrain and buildings. */}
-      <mesh ref={dome} renderOrder={10} frustumCulled={false}>
-        <sphereGeometry args={[1800, 24, 16]} />
-        <shaderMaterial vertexShader={domeVert} fragmentShader={domeFrag} uniforms={uniforms} side={THREE.BackSide} depthWrite={false} fog={false} />
-      </mesh>
-      <points ref={stars} geometry={starGeo} frustumCulled={false}>
-        <pointsMaterial color="#ffffff" size={2.4} sizeAttenuation={false} transparent opacity={0} depthWrite={false} fog={false} />
-      </points>
-      <mesh ref={sea} rotation={[-Math.PI / 2, 0, 0]} frustumCulled={false}>
-        <planeGeometry args={[4000, 4000]} />
-        <meshBasicMaterial color="#ffffff" />
-      </mesh>
-      <Clouds count={cloudCount} />
-      <Rain />
+      <group visible={started}>
+        <mesh ref={dome} renderOrder={10} frustumCulled={false}>
+          <sphereGeometry args={[1800, 24, 16]} />
+          <shaderMaterial vertexShader={domeVert} fragmentShader={domeFrag} uniforms={uniforms} side={THREE.BackSide} depthWrite={false} fog={false} />
+        </mesh>
+        <points ref={stars} geometry={starGeo} frustumCulled={false}>
+          <pointsMaterial color="#ffffff" size={2.4} sizeAttenuation={false} transparent opacity={0} depthWrite={false} fog={false} />
+        </points>
+        <mesh ref={sea} rotation={[-Math.PI / 2, 0, 0]} frustumCulled={false}>
+          <planeGeometry args={[4000, 4000]} />
+          <meshBasicMaterial color="#ffffff" />
+        </mesh>
+        <Clouds count={cloudCount} />
+        <Rain />
+      </group>
     </>
   )
 }

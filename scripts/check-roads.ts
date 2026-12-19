@@ -64,8 +64,53 @@ for (const cross of findRoadCrossings()) {
   }
 }
 
-// Spoke start overlap check (excluding intentionally shared hub-loop / spur junctions)
+// Spoke-to-hub continuous pavement connectivity check (BFS from hub-loop/Dawn Plaza across spurs & spokes).
 const spokes = ROADS.filter((r) => r.kind === 'spoke')
+const hubPlazaR = 24
+function roadsTouch(a: (typeof ROADS)[number], b: (typeof ROADS)[number]) {
+  for (let i = 0; i <= 16; i++) {
+    const p = pointAt(a, i / 16)
+    if (project(b, p.x, p.z).lateral - b.half - a.half <= 0.05) return true
+  }
+  return false
+}
+const connected = new Set<string>()
+const queue = ROADS.filter((r) => r.id === 'hub-loop' || r.points.some((p) => Math.hypot(p.x, p.z) - r.half <= hubPlazaR))
+queue.forEach((r) => connected.add(r.id))
+while (queue.length) {
+  const cur = queue.shift()!
+  for (const other of ROADS) {
+    if (connected.has(other.id)) continue
+    if (roadsTouch(cur, other) || roadsTouch(other, cur)) {
+      connected.add(other.id)
+      queue.push(other)
+    }
+  }
+}
+for (const spoke of spokes) {
+  if (!connected.has(spoke.id)) failures.push(`disconnected spoke ${spoke.id}: does not touch Dawn Plaza / hub-loop / spur`)
+  else {
+    const p0 = spoke.points[0]
+    const toHub = Math.hypot(p0.x, p0.z) - spoke.half - hubPlazaR
+    const touchSpur = ROADS.some((r) => (r.id === 'hub-loop' || r.kind === 'spur') && project(r, p0.x, p0.z).lateral - r.half - spoke.half <= 0.05)
+    if (toHub > 0.05 && !touchSpur) failures.push(`spoke-to-hub gap on ${spoke.id}: ${toHub.toFixed(2)}m`)
+  }
+}
+
+// Stunt ramp landing corridor clearance check against district obstacles.
+for (const ramp of RAMPS) {
+  const dx = Math.sin(ramp.heading), dz = Math.cos(ramp.heading)
+  for (const d of [ramp.len * 0.5 + 4, ramp.len * 0.5 + 14, ramp.len * 0.5 + 24]) {
+    const lx = ramp.x + dx * d, lz = ramp.z + dz * d
+    for (const c of circles) {
+      if (c.onRoad) continue
+      const clearance = Math.hypot(c.x - lx, c.z - lz) - c.r - ramp.w * 0.5
+      if (clearance < 0) failures.push(`ramp ${ramp.id} landing blocked by ${c.name} (${clearance.toFixed(2)}m)`)
+    }
+  }
+}
+
+// Spoke start overlap check (excluding intentionally shared hub-loop / spur junctions)
 for (let i = 0; i < spokes.length; i++) {
   for (let j = i + 1; j < spokes.length; j++) {
     const a = spokes[i], b = spokes[j]

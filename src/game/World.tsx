@@ -117,12 +117,24 @@ function BigBeam() {
   )
 }
 
-/** Plays the beacon cinematic once the last overlay closes. */
+/** Plays the Dawn Tower → Sky Lift power-up lore cinematic once the 7th overlay closes (or via replay). */
 function Celebration() {
   const pending = useStore((s) => s.celebrate)
   const elapsed = useRef(0)
+  const announced = useRef(false)
   const confetti = useRef<THREE.InstancedMesh>(null)
+  const arc = useRef<THREE.Mesh>(null)
+  const pulse = useRef<THREE.Mesh>(null)
   const obj = useMemo(() => new THREE.Object3D(), [])
+  const arcGeo = useMemo(() => {
+    const start = new THREE.Vector3(0, 13.5, 0)
+    const end = new THREE.Vector3(lift.x, 10.8, lift.z)
+    const mid = start.clone().lerp(end, 0.5).add(new THREE.Vector3(0, 9.5, 0))
+    const curve = new THREE.QuadraticBezierCurve3(start, mid, end)
+    return new THREE.TubeGeometry(curve, 32, 0.34, 8, false)
+  }, [])
+  useEffect(() => () => arcGeo.dispose(), [arcGeo])
+
   useFrame((_, dt) => {
     const mesh = confetti.current!
     const st = useStore.getState()
@@ -130,11 +142,14 @@ function Celebration() {
     if (ui.simFrozen) return
     if (pending && ui.mode === 'playing' && st.mode === 'hub') {
       st.setCelebrate(false)
-      st.toast('Dawn Beacon lit! Sky Lift and Starlit Observatory unlocked.')
+      announced.current = false
       sfx.beacon()
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        st.showBanner('SKY LIFT UNLOCKED', 'Head west on Dawn Plaza to race the Skyline Circuit')
+        return
+      }
       cine.active = true
-      live.countdown = 6.5
+      live.countdown = 6.8
       cine.k = 2.4
       elapsed.current = .001
       mesh.visible = true
@@ -145,21 +160,51 @@ function Celebration() {
     if (!elapsed.current) return
     elapsed.current += Math.min(dt, .06)
     const t = elapsed.current
-    if (t >= 6.5 || !allDelivered() || st.mode !== 'hub') {
+    if (t >= 6.8 || !allDelivered() || st.mode !== 'hub') {
       elapsed.current = 0
       if (st.mode === 'hub') live.countdown = 0
       mesh.visible = cine.active = false
+      if (arc.current) arc.current.visible = false
+      if (pulse.current) pulse.current.visible = false
       return
     }
-    if (t < 4) {
-      cine.pos.set(Math.sin(t * .46 - .9) * 65, 26 + t * 4, Math.cos(t * .46 - .9) * 65)
-      cine.look.set(0, 28, 0)
+    if (t < 2.2) {
+      // Beat 1: orbit the newly lit Dawn Beacon spire.
+      cine.pos.set(Math.sin(t * .75 - .8) * 54, 24 + t * 3, Math.cos(t * .75 - .8) * 54)
+      cine.look.set(0, 18, 0)
+    } else if (t < 5.0) {
+      // Beat 2: sweep along the glowing energy conduit straight from the tower into the Sky Lift gantry!
+      const u = smooth(2.2, 4.4, t)
+      const tx = THREE.MathUtils.lerp(0, lift.x, u)
+      const tz = THREE.MathUtils.lerp(0, lift.z, u)
+      cine.pos.set(tx + 14, 19 - u * 4, tz + 32 - u * 6)
+      cine.look.set(tx, 11, tz)
+      if (!announced.current && t >= 4.2) {
+        announced.current = true
+        st.showBanner('SKY LIFT UNLOCKED', 'Head west on Dawn Plaza to race the Skyline Circuit')
+        sfx.ring()
+      }
     } else {
-      cine.pos.set(32, 35, 236)
-      cine.look.set(5, 22, 285)
+      // Beat 3: brief hold showing the powered Sky Lift archway.
+      cine.pos.set(lift.x + 12, 13, lift.z + 24)
+      cine.look.set(lift.x, 7, lift.z)
+    }
+    if (arc.current) {
+      arc.current.visible = t >= 1.9 && t <= 5.6
+      const fade = smooth(1.9, 2.5, t) * (1 - smooth(4.9, 5.6, t))
+      ;(arc.current.material as THREE.MeshBasicMaterial).opacity = fade * 0.92
+    }
+    if (pulse.current) {
+      pulse.current.visible = t >= 2.2 && t <= 4.6
+      const u = smooth(2.2, 4.4, t)
+      const px = THREE.MathUtils.lerp(0, lift.x, u)
+      const py = THREE.MathUtils.lerp(13.5, 10.8, u) + Math.sin(u * Math.PI) * 5.2
+      const pz = THREE.MathUtils.lerp(0, lift.z, u)
+      pulse.current.position.set(px, py, pz)
+      pulse.current.scale.setScalar(1.4 + Math.sin(t * 18) * 0.35)
     }
     for (let i = 0; i < mesh.count; i++) {
-      const u = Math.max(0, t - 1 - (i % 7) * .13)
+      const u = Math.max(0, t - 0.5 - (i % 7) * .12)
       const a = i * 2.39996, r = (10 + i % 29) * (1 - Math.exp(-2 * u))
       obj.position.set(Math.sin(a) * r, 22 + u * (12 + i % 13 - 7 * u), Math.cos(a) * r)
       obj.rotation.set(u * 8 + i, a, i + u * 5)
@@ -169,9 +214,18 @@ function Celebration() {
     }
     mesh.instanceMatrix.needsUpdate = true
   })
-  return <instancedMesh ref={confetti} args={[G.box, undefined, 320]} visible={false} frustumCulled={false}>
-    <meshBasicMaterial />
-  </instancedMesh>
+  return <>
+    <mesh ref={arc} geometry={arcGeo} visible={false}>
+      <meshBasicMaterial color="#72fff2" transparent opacity={0.9} depthWrite={false} toneMapped={false} />
+    </mesh>
+    <mesh ref={pulse} visible={false}>
+      <icosahedronGeometry args={[1.1, 1]} />
+      <meshBasicMaterial color="#fff8c6" toneMapped={false} />
+    </mesh>
+    <instancedMesh ref={confetti} args={[G.box, undefined, 320]} visible={false} frustumCulled={false}>
+      <meshBasicMaterial />
+    </instancedMesh>
+  </>
 }
 
 function RampMesh({ r }: { r: (typeof RAMPS)[number] }) {
@@ -220,7 +274,8 @@ function Rings() {
         if (count.current === defs.length) {
           const st = useStore.getState()
           st.unlock('rings')
-          st.toast('All 5 rings!')
+          sfx.beacon()
+          st.showBanner('RING MASTER · 5/5!', 'Every stunt ring cleared in one jump')
         }
       }
     }
@@ -236,6 +291,61 @@ function Rings() {
       ))}
     </>
   )
+}
+
+function ProjectRings() {
+  const defs = useMemo(() => {
+    const r = RAMPS.find((item) => item.id === 'projects-kick')
+    if (!r) return []
+    const v = 31
+    const vy = (v * r.h) / r.len
+    const dx = Math.sin(r.heading), dz = Math.cos(r.heading)
+    return [0.14, 0.28, 0.42].map((t, i) => ({
+      id: `pring${i}`,
+      x: r.x + dx * (r.len * 0.5 + v * t),
+      y: r.base + r.h + 1.0 + vy * t - 0.5 * 38 * t * t,
+      z: r.z + dz * (r.len * 0.5 + v * t),
+      heading: r.heading,
+    }))
+  }, [])
+  const refs = useRef<THREE.Group[]>([])
+  const got = useRef<boolean[]>(defs.map(() => false))
+  const count = useRef(0)
+  const wasGrounded = useRef(true)
+  useFrame(({ clock }) => {
+    if (!defs.length || useStore.getState().mode !== 'hub' || currentUi().simFrozen) return
+    if (car.grounded && !wasGrounded.current) {
+      got.current = defs.map(() => false)
+      count.current = 0
+    }
+    wasGrounded.current = car.grounded
+    for (let i = 0; i < defs.length; i++) {
+      const d = defs[i], g = refs.current[i]
+      if (g) g.scale.setScalar(got.current[i] ? 0.0001 : 1 + Math.sin(clock.elapsedTime * 3.2 + i) * 0.04)
+      if (got.current[i] || car.grounded) continue
+      const dx = car.x - d.x, dy = car.y + 1 - d.y, dz = car.z - d.z
+      if (dx * dx + dy * dy + dz * dz < 2.9 * 2.9) {
+        got.current[i] = true
+        count.current++
+        sfx.ring()
+        if (count.current === defs.length) {
+          const st = useStore.getState()
+          sfx.beacon()
+          st.showBanner('PROJECT HOPPER · 3/3!', 'Bonus jump cleared at Workshop Reef')
+          st.collect('proj-hop-bonus')
+        }
+      }
+    }
+  })
+  return <>
+    {defs.map((d, i) => (
+      <group key={d.id} position={[d.x, d.y, d.z]} rotation={[0, d.heading, 0]} ref={(g) => { if (g) refs.current[i] = g }}>
+        <mesh material={glow('#3fd0c9', 1.25)}>
+          <torusGeometry args={[2.45, 0.12, 6, 32]} />
+        </mesh>
+      </group>
+    ))}
+  </>
 }
 
 // ───────── delivery pads ─────────
@@ -420,13 +530,16 @@ function Sparks() {
   const ref = useRef<THREE.InstancedMesh>(null)
   const dummy = useMemo(() => new THREE.Object3D(), [])
   const collected = useRef(new Set<string>(useStore.getState().collected))
+  const initialized = useRef(false)
   useEffect(() => useStore.subscribe((s) => { collected.current = new Set(s.collected) }), [])
   useFrame(({ clock }) => {
     const m = ref.current
     if (!m) return
-    const t = clock.elapsedTime
     const st = useStore.getState()
     if (st.mode !== 'hub') return
+    if (initialized.current && currentUi(st).simFrozen) return
+    initialized.current = true
+    const t = clock.elapsedTime
     const open = secretOpen()
     const collectable = !currentUi(st).inputLocked
     for (let i = 0; i < list.length; i++) {
@@ -496,7 +609,7 @@ function BoostPads() {
 export function World() {
   registerWorld()
   const open = useStore(s => SECTION_ORDER.every(id => s.visited.includes(id)))
-  const hub = useStore(s => s.mode === 'hub')
+  const hub = useStore(s => s.started && s.mode === 'hub')
   const secret = ISLANDS.secret
   return (
     <group visible={hub}>
@@ -513,6 +626,7 @@ export function World() {
       </group>}
       {RAMPS.map((r) => <RampMesh key={r.id} r={r} />)}
       <Rings />
+      <ProjectRings />
       {PADS.filter(p => open || p.id !== 'secret').map((p) => <PadMesh key={p.id} pad={p} />)}
       {PADS.filter(p => p.kind === 'section' && (open || p.id !== 'secret')).map(p => <IslandBeam key={p.id} pad={p} />)}
       <BigBeam />

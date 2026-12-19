@@ -93,17 +93,22 @@ function build(): Road[] {
     { x: Math.cos(Math.PI * 0.97) * 16, z: Math.sin(Math.PI * 0.97) * 16 },
     liftPad,
   ], 7.4, 0, 0))
+  // Narrow archway link passing cleanly between the Sky Lift pillars (gap >= 2.0m) onto spoke-experience.
+  roads.push(makeRoad('spur-experience', 'spur', [
+    liftPad,
+    { x: -40, z: 4 },
+  ], 7.4, 0, 0))
 
-  // District spokes. East (education) & West (experience) curve smoothly around Garage/Lift & hub stalls.
+  // District spokes. East (education) connects straight to hub-loop; West (experience) links via spur-experience.
   for (const id of SECTION_ORDER) {
     if (id === 'education') {
       const to = ISLANDS.education
       roads.push(makeRoad('spoke-education', 'spoke', [
-        { x: 40, z: 4 },
+        { x: 26.2, z: 2.2 },
         { x: 64, z: -2 },
         { x: 112, z: 8 },
         { x: to.x - 14, z: to.z },
-      ], 14, 0, to.y))
+      ], 12, 0, to.y))
     } else if (id === 'experience') {
       const to = ISLANDS.experience
       roads.push(makeRoad('spoke-experience', 'spoke', [
@@ -127,7 +132,7 @@ function build(): Road[] {
   // Secret Observatory avenue from Dawn Plaza south.
   roads.push(radialSegment('spoke-secret', 'spoke', 'hub', 'secret', 14))
 
-  // Skills stunt jump runway painted into the terrain SDF.
+  // Stunt jump runways painted into the terrain SDF.
   const sk = ISLANDS.skills
   const outX = Math.cos(0.1)
   const outZ = -Math.sin(0.1)
@@ -135,6 +140,13 @@ function build(): Road[] {
     { x: sk.x, z: sk.z },
     { x: sk.x + outX * 88, z: sk.z + outZ * 88 },
   ], 10, sk.y, sk.y))
+  const pr = ISLANDS.projects
+  const prAng = Math.atan2(pr.x - ISLANDS.hub.x, pr.z - ISLANDS.hub.z)
+  const prDirX = Math.sin(prAng), prDirZ = Math.cos(prAng)
+  roads.push(makeRoad('runway-projects', 'runway', [
+    { x: pr.x + prDirX * 12, z: pr.z + prDirZ * 12 },
+    { x: pr.x + prDirX * 66, z: pr.z + prDirZ * 66 },
+  ], 9, pr.y, pr.y))
 
   return roads
 }

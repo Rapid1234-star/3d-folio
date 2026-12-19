@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as T from 'three'
-import { currentUi } from '../store'
+import { currentUi, useStore } from '../store'
 import { car } from './carPhysics'
 
-export const exhaust = { turbo: '#ff9d24', pad: '#1be6ff', stack: '#ff2b92' }
-const exhaustCore = { turbo: '#fff5cc', pad: '#e8ffff', stack: '#ffc6ec' }
+export const exhaust = { turbo: '#ff9d24', pad: '#1be6ff', stack: '#ff2b92', star: '#ffd86b' }
+const exhaustCore = { turbo: '#fff5cc', pad: '#e8ffff', stack: '#ffc6ec', star: '#e8fbff' }
 
 // EXACTLY 2 bold neon hero ribbons aligned straight to the wide rear LED taillight bars.
 const lanes = [
@@ -115,10 +115,11 @@ export function BoostTrails({ vehicle }: { vehicle: RefObject<T.Group | null> })
     g.updateMatrix()
     p.poses[p.head].copy(g.matrix)
     m.visible = p.count > 1
-    uniforms.uColor.value.set(exhaust[kind])
-    uniforms.uCore.value.set(exhaustCore[kind])
+    const starMode = useStore.getState().custom.trail === 'star' && useStore.getState().achievements.includes('starCourier')
+    uniforms.uColor.value.set(starMode ? exhaust.star : exhaust[kind])
+    uniforms.uCore.value.set(starMode ? exhaustCore.star : exhaustCore[kind])
     uniforms.uTime.value = reduced.matches ? 0 : clock.elapsedTime
-    uniforms.uStrength.value = kind === 'stack' ? 1.38 : kind === 'pad' ? 1.22 : 1.12
+    uniforms.uStrength.value = starMode ? 1.44 : kind === 'stack' ? 1.38 : kind === 'pad' ? 1.22 : 1.12
 
     const baseW = (kind === 'stack' ? 0.36 : kind === 'pad' ? 0.32 : 0.29)
     for (let l = 0; l < lanes.length; l++) {

@@ -8,8 +8,8 @@ import type { Controls } from './input'
 export type BoostKind = 'turbo' | 'pad' | 'stack'
 export type DriveMode = 'hub' | 'circuit'
 
-export const HUB_BOUNDARY_SOFT = 300
-export const HUB_BOUNDARY_HARD = 336
+export const HUB_BOUNDARY_SOFT = 295
+export const HUB_BOUNDARY_HARD = 326
 
 const SAFE_HISTORY = 5
 const safeRing: { x: number; y: number; z: number; h: number }[] = []

@@ -43,56 +43,48 @@ export function Loader() {
     useStore.getState().start()
   }
 
-  const radius = 49
-  const circ = 2 * Math.PI * radius
-  const dashOffset = circ * (1 - Math.max(0, Math.min(100, percent)) / 100)
-
   return (
-    <main className="spotlight-screen" aria-label="Start Sky Courier">
-      <div className="spotlight-grid" aria-hidden="true" />
-      <div className="spotlight-stage">
+    <main className="start start-screen" aria-label="Start Sky Courier">
+      <div className="start-right">
         <button
           ref={cta}
-          className={`spotlight-ring ${ready ? 'ready' : ''}`}
+          className={`cta start-cta ${ready ? 'ready' : ''}`}
           disabled={!ready}
           onClick={start}
           aria-label={ready ? `Start Sky Courier${lit ? `, ${lit} of ${SECTION_ORDER.length} lit` : ''}` : `Loading valley ${percent} percent`}
         >
-          <svg className="spotlight-progress" viewBox="0 0 100 100" aria-hidden="true">
-            <circle cx="50" cy="50" r={radius} className="track" />
-            <circle
-              cx="50" cy="50" r={radius}
-              className="fill"
-              style={{ strokeDasharray: circ, strokeDashoffset: dashOffset }}
-            />
-          </svg>
-        </button>
-
-        <div className="spotlight-callout">
           {ready ? (
-            <button className="spotlight-cta" onClick={start}>
+            <>
               <span>{touch ? 'TAP TO' : 'CLICK TO'}<br />START</span>
               {lit > 0 && <small>{lit}/{SECTION_ORDER.length} lit</small>}
-            </button>
+            </>
           ) : (
-            <span className="spotlight-loading" role="status" aria-live="polite">
-              {percent}%
+            <span className="start-loading-label" role="status" aria-live="polite">
+              LOADING<br />{percent}%
             </span>
           )}
-          <svg className="spotlight-arrow" viewBox="0 0 64 36" aria-hidden="true">
-            <path d="M58 6 Q34 2 8 24 M8 24 L20 26 M8 24 L13 12" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          <button
-            className="spotlight-sound"
-            aria-label={muted ? 'Unmute sound' : 'Mute sound'}
-            onClick={(e) => { e.stopPropagation(); useStore.getState().toggleMute() }}
-          >
-            <Icon name={muted ? 'muted' : 'sound'} size={24} />
-          </button>
-        </div>
+        </button>
+
+        {!ready && (
+          <div className="milestone" aria-hidden="true">
+            <progress max={100} value={percent} />
+          </div>
+        )}
+
+        <svg className="start-arrow" viewBox="0 0 76 34" aria-hidden="true">
+          <path d="M70 8 Q38 1 8 24 M8 24 L21 25 M8 24 L13 12" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+
+        <button
+          className="start-sound"
+          aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+          onClick={(e) => { e.stopPropagation(); useStore.getState().toggleMute() }}
+        >
+          <Icon name={muted ? 'muted' : 'sound'} size={22} />
+        </button>
       </div>
 
-      <div className="spotlight-corners">
+      <div className="start-corners">
         <button className="corner-link" disabled={!ready} onClick={() => useStore.getState().setFastNav(true)}>
           Browse without driving
         </button>

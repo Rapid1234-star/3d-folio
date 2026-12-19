@@ -7,12 +7,14 @@ import { defaults, loadProgress, RESET_NOTICE, resetProgress, saveProgress, type
 export type Quality = 'low' | 'medium' | 'high'
 export type WheelStyle = 'classic' | 'spoked' | 'chunky'
 export type Decal = 'none' | 'stripe' | 'dots' | 'star'
+export type TrailStyle = 'classic' | 'star'
 
 export interface Customization {
   body: string
   accent: string
   wheels: WheelStyle
   decal: Decal
+  trail?: TrailStyle
 }
 
 export interface Achievement {
@@ -71,6 +73,7 @@ interface State extends Progress {
   monumentOpen: boolean
   celebrate: boolean
   toasts: { id: number; text: string; kind?: 'ach' | 'info' }[]
+  banner: { id: number; title: string; sub: string } | null
   race: RaceState
   start: () => void
   deliver: (id: SectionId) => boolean
@@ -87,6 +90,7 @@ interface State extends Progress {
   collect: (id: string) => void
   unlock: (id: string) => void
   toast: (text: string, kind?: 'ach' | 'info') => void
+  showBanner: (title: string, sub: string) => void
   setMode: (m: 'hub' | 'circuit') => void
   setRace: (r: Partial<RaceState>) => void
   finishRace: (total: number, bestLap: number) => void
@@ -121,6 +125,7 @@ export const useStore = create<State>((set, get) => {
     monumentOpen: false,
     celebrate: false,
     toasts: [],
+    banner: null,
     race: { phase: 'idle', lap: 1, cp: 0, lapTimes: [], total: 0, newBest: false },
     start: () => {
       if (currentUi(get()).mode !== 'ready') return
@@ -190,6 +195,9 @@ export const useStore = create<State>((set, get) => {
       const id = toastId++
       set({ toasts: [...get().toasts, { id, text, kind }] })
     },
+    showBanner: (title, sub) => {
+      set({ banner: { id: toastId++, title, sub } })
+    },
     setMode: (m) => set({ mode: m }),
     setRace: (r) => set({ race: { ...get().race, ...r } }),
     finishRace: (total, bestLap) => {
@@ -218,7 +226,7 @@ export const useStore = create<State>((set, get) => {
       resetProgress()
       set({ ...withAliases({ ...defaults(), custom, qualityMode, qualityTier, manualTier, muted }), quality,
         kiosk: null, overlay: null, expanded: false, paused: false, map: false, garage: false, achievementsOpen: false,
-        fastNav: false, monumentOpen: false, celebrate: false, toasts: [], mode: 'hub',
+        fastNav: false, monumentOpen: false, celebrate: false, toasts: [], banner: null, mode: 'hub',
         race: { phase: 'idle', lap: 1, cp: 0, lapTimes: [], total: 0, newBest: false } })
     },
   }

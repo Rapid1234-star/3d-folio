@@ -33,7 +33,7 @@ export function defaults(): Progress {
   const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
   return {
     visited: [], sparks: 0, collected: [], achievements: [],
-    custom: { body: '#ff6f61', accent: '#ffd166', wheels: 'classic', decal: 'stripe' },
+    custom: { body: '#ff6f61', accent: '#ffd166', wheels: 'classic', decal: 'stripe', trail: 'classic' },
     qualityMode: 'auto', qualityTier: coarse ? 'low' : 'medium', manualTier: coarse ? 'low' : 'medium', muted: false,
     records: { ...stamp, best: [], bestLap: null },
     bestAir: 0, driftTime: 0, seenIntro: false,
@@ -109,11 +109,16 @@ function decode(raw: string, legacy: boolean) {
   p.manualTier = tier(data.manualTier) ? data.manualTier : p.qualityTier
   if (data.qualityMode === 'manual') p.qualityMode = 'manual'
   if (fields(data.custom)) {
-    const { body, accent, wheels, decal } = data.custom
+    const { body, accent, wheels, decal, trail } = data.custom
     if (typeof body === 'string') p.custom.body = body
     if (typeof accent === 'string') p.custom.accent = accent
     if (wheels === 'classic' || wheels === 'spoked' || wheels === 'chunky') p.custom.wheels = wheels
     if (decal === 'none' || decal === 'stripe' || decal === 'dots' || decal === 'star') p.custom.decal = decal
+    if (trail === 'classic' || trail === 'star') p.custom.trail = trail
+  }
+  // Backfill Star Courier for existing saves that completed all 7 districts and visited Observatory.
+  if (p.visited.includes('secret') && SECTION_ORDER.every((id) => p.visited.includes(id)) && !p.achievements.includes('starCourier')) {
+    p.achievements.push('starCourier')
   }
   const r = data.records
   if (fields(r)) {

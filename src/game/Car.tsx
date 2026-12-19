@@ -82,10 +82,11 @@ export function CarModel({ custom, ghost = false }: { custom: Customization; gho
     })
     const night = live.hour < 6.5 || live.hour > 18.5
     const rainy = live.weather > 0.3
-    const lampsOn = night || rainy
+    const showcase = !useStore.getState().started
+    const lampsOn = night || rainy || showcase
     if (brakes.current) brakes.current.emissiveIntensity = controls.throttle < 0 ? 4.4 : car.boosting ? 3.2 : lampsOn ? 1.85 : 1.05
     if (headlights.current) headlights.current.emissiveIntensity = lampsOn ? 2.6 : .82
-    if (light.current) light.current.visible = lampsOn
+    if (light.current) light.current.visible = night || rainy
     if (car.boostKind) {
       flameUniforms.uColor.value.set(exhaust[car.boostKind])
       flameUniforms.uCore.value.set(coreMap[car.boostKind])

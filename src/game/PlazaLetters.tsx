@@ -5,7 +5,7 @@ import { car } from './carPhysics'
 import { sfx } from '../audio'
 import { currentUi, useStore } from '../store'
 
-// Hand-drawn sign painter's alphabet. Each glyph is a separate bouncing body.
+// Hand-drawn sign painter's alphabet styled as heavy hinged domino slabs.
 const outlines: Record<string, number[][]> = {
   A: [[0,0, 2,10, 6,10, 8,0, 5.5,0, 5,2, 3,2, 2.5,0], [3.25,4, 4,7.7, 4.75,4]],
   Y: [[3,0, 3,4, 0,10, 2.8,10, 4.2,6.7, 5.7,10, 8.4,10, 5.4,4, 5.4,0]],
@@ -17,71 +17,133 @@ const outlines: Record<string, number[][]> = {
 }
 function path(coords: number[]) {
   const points = []
-  for (let i=0; i<coords.length; i+=2) points.push(new Vector2((coords[i]-4)*.185, (coords[i+1]-5)*.21))
+  for (let i = 0; i < coords.length; i += 2) points.push(new Vector2((coords[i] - 4) * 0.185, (coords[i + 1] - 5) * 0.21))
   return new Shape(points)
 }
 const glyphs = Object.fromEntries(Object.entries(outlines).map(([key, [outer, ...holes]]) => {
   const shape = path(outer)
   shape.holes = holes.map(path)
-  return [key, new ExtrudeGeometry(shape, {depth:.62, bevelSegments:3, bevelSize:.043, bevelThickness:.055}).center()]
+  // Shift geometry upward so pivot sits cleanly at the bottom edge (y = 0) like a real domino slab.
+  const g = new ExtrudeGeometry(shape, { depth: 0.56, bevelSegments: 3, bevelSize: 0.04, bevelThickness: 0.05 })
+  g.center()
+  g.translate(0, 1.08, 0)
+  return [key, g]
 }))
-const face = new MeshStandardMaterial({color:'#fff2b6',roughness:.55})
-const paints = ['#c2482d','#167577'].map(color=>[face,new MeshStandardMaterial({color})])
+const face = new MeshStandardMaterial({ color: '#fff2b6', roughness: 0.52 })
+const paints = ['#c2482d', '#167577'].map((color) => [face, new MeshStandardMaterial({ color })])
+const plinthMat = new MeshStandardMaterial({ color: '#2b2140', roughness: 0.85 })
+
+interface DominoState {
+  key: string
+  x: number
+  state: 'standing' | 'falling' | 'down' | 'rising'
+  angle: number
+  vel: number
+  dir: number
+  age: number
+  chainArmed: boolean
+}
 
 export function PlazaLetters() {
   const root = useRef<Group>(null)
   const awarded = useRef(false)
-  const letters = useMemo(()=>Array.from('AAYANDESAI', (key,i)=>({
-    key, x:4.4+(i-4.5)*1.79+(i<5?-.54:.54), vx:0, vy:0, vz:0, age:0,
+  const letters = useMemo<DominoState[]>(() => Array.from('AAYANDESAI', (key, i) => ({
+    key,
+    x: 4.4 + (i - 4.5) * 1.72 + (i < 5 ? -0.45 : 0.45),
+    state: 'standing',
+    angle: 0,
+    vel: 0,
+    dir: -1,
+    age: 0,
+    chainArmed: false,
   })), [])
-  useFrame((_,delta)=>{
+
+  useFrame((_, delta) => {
     const st = useStore.getState()
     if (st.mode !== 'hub' || currentUi(st).simFrozen) return
-    const dt=Math.min(.05,delta)
-    let impact=false
-    letters.forEach((body,i)=>{
-      const mesh=root.current!.children[i]
-      const p=mesh.position
-      if(!body.age){
-        const struck = Math.abs(car.speed) > 3 && car.y < 2 && Math.hypot(car.x - body.x, car.z - 12) < 2.65
-        const chain = letters.some((other, j) => Math.abs(j - i) === 1 && other.age > 0.08 && other.age < 0.28)
-        if (!struck && !chain) return
-        body.vx=car.vx*.3+(p.x-car.x)*4
-        body.vz=car.vz*.38
-        body.vy=9+i%3*2
-        body.age=dt
-        impact=true
-      }
-      body.age+=dt
-      if(body.age<3){
-        body.vy-=26*dt
-        p.x+=body.vx*dt
-        p.y+=body.vy*dt
-        p.z+=body.vz*dt
-        if(p.y<.38){
-          p.y=.38
-          body.vy=Math.abs(body.vy)*.38
-          body.vx*=.68
-          body.vz*=.68
+    const dt = Math.min(0.05, delta)
+    let hitCount = 0
+    for (let i = 0; i < letters.length; i++) {
+      const b = letters[i]
+      const pivot = root.current?.children[i] as Group | undefined
+      if (!pivot) continue
+
+      if (b.state === 'standing') {
+        const struck = Math.abs(car.speed) > 2.2 && car.y < 2.2 && Math.hypot(car.x - b.x, car.z - 12) < 2.45
+        if (struck) {
+          b.state = 'falling'
+          b.dir = car.vz < 0 ? -1 : 1
+          b.vel = 3.2 + Math.min(5, Math.abs(car.speed) * 0.14)
+          b.age = 0
+          b.chainArmed = true
+          hitCount++
         }
-        mesh.rotation.x=Math.min(Math.PI*1.5,body.age*4)
-        mesh.rotation.y=body.age*(i%2?1:-1)
-      } else {
-        if(Math.hypot(car.x-body.x,car.z-12)<4) return
-        const k=MathUtils.smoothstep(body.age,3,4)
-        p.lerp({x:body.x,y:1.1,z:12},k)
-        mesh.rotation.x*=1-k
-        mesh.rotation.y*=1-k
-        if(k===1) body.age=0
+      } else if (b.state === 'falling') {
+        b.age += dt
+        b.vel += 14 * dt
+        b.angle += b.vel * dt
+        // Trigger immediate neighbor once slab tilts past ~18° (true domino cascade).
+        if (b.chainArmed && b.angle > 0.32) {
+          b.chainArmed = false
+          for (const j of [i - 1, i + 1]) {
+            const nb = letters[j]
+            if (nb && nb.state === 'standing') {
+              nb.state = 'falling'
+              nb.dir = b.dir
+              nb.vel = 2.6
+              nb.age = 0
+              nb.chainArmed = true
+              sfx.charge(Math.min(7, j % 8))
+            }
+          }
+        }
+        if (b.angle >= Math.PI / 2 - 0.04) {
+          b.angle = Math.PI / 2 - 0.04
+          if (Math.abs(b.vel) > 3.5) {
+            b.vel = -b.vel * 0.24
+          } else {
+            b.state = 'down'
+            b.vel = 0
+            b.age = 0
+          }
+        }
+      } else if (b.state === 'down') {
+        b.age += dt
+        if (b.age > 4.2 && Math.hypot(car.x - b.x, car.z - 12) > 4.5) {
+          b.state = 'rising'
+          b.age = 0
+        }
+      } else if (b.state === 'rising') {
+        b.age += dt
+        const k = MathUtils.smoothstep(b.age, 0, 0.9)
+        b.angle = (Math.PI / 2 - 0.04) * (1 - k)
+        if (k >= 1) {
+          b.state = 'standing'
+          b.angle = 0
+          b.vel = 0
+        }
       }
-    })
-    if (impact) sfx.bump()
-    if (!awarded.current && letters.every((body) => body.age > 0.2)) {
+      pivot.rotation.x = b.angle * b.dir
+    }
+    if (hitCount) sfx.bump()
+    if (!awarded.current && letters.every((l) => l.state === 'down' || l.state === 'falling')) {
       awarded.current = true
+      sfx.beacon()
       useStore.getState().unlock('name')
+      useStore.getState().showBanner('SIGN PAINTER!', 'All 10 domino slabs toppled')
     }
   })
-  return <group ref={root} dispose={null}>
-    {letters.map(({key,x},i)=><mesh key={i} position={[x,1.1,12]} geometry={glyphs[key]} material={paints[Number(i>=5)]} />)}
-  </group>
+
+  return (
+    <group ref={root} dispose={null}>
+      {letters.map(({ key, x }, i) => (
+        <group key={i} position={[x, 0.06, 12]}>
+          <mesh geometry={glyphs[key]} material={paints[Number(i >= 5)]} castShadow receiveShadow />
+          <mesh position={[0, 0.05, 0]} material={plinthMat}>
+            <boxGeometry args={[1.05, 0.1, 0.72]} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  )
 }

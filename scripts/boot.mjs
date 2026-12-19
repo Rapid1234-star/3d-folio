@@ -166,8 +166,8 @@ async function desktop() {
     localStorage.setItem('sky-courier-ghost:skyline-v2', 'test')
     localStorage.setItem('sky-courier.bak', 'test')
   })
-  p.once('dialog', d => d.accept())
   await p.getByText('Reset progress').click()
+  await p.getByText('Confirm reset').click()
   await p.waitForFunction(() => state().mode === 'hub' && !ui().inputLocked)
   assert.ok(await p.evaluate(() => !state().visited.length && !race.ghost.data.length && !state().bestLap &&
     !Object.keys(localStorage).some(k => k.startsWith('sky-courier'))))

@@ -1,29 +1,76 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { CELLS, EDGE, LAKE, smooth, terrainHeight } from './terrainData'
 import { Meadow } from './TerrainFoliage'
 import { Grass } from './Grass'
-import { onLake, placeBeside, plazaEdge, roadClearance, roadPaintEdge, ROADS } from './roads'
-import { live } from '../store'
+import { onLake, placeBeside, roadClearance, roadPaintEdge, ROADS } from './roads'
+import { ALL_ISLANDS } from './config'
+import { currentUi, live } from '../store'
 
-/** Crisp 1024×1024 signed-distance-field texture for smooth curves, plazas, spurs and runways (~0.78m/texel). */
+/** Fast zero-allocation 1024×1024 road/plaza SDF texture with per-road AABB culling (~0.78m/texel). */
 function buildRoadSdfTexture() {
   const size = 1024
   const data = new Uint8Array(size * size * 4)
   const span = EDGE * 2
-  const toWorld = (i: number) => (i / (size - 1)) * span - EDGE
+  const invSpan = span / (size - 1)
+  const pad = 16
+
+  // Flatten road segments + bounding boxes once (zero allocations in pixel loop).
+  interface FlatSeg { ax: number; az: number; dx: number; dz: number; invLen2: number; half: number; minX: number; maxX: number; minZ: number; maxZ: number }
+  const segs: FlatSeg[] = []
+  for (const road of ROADS) {
+    const count = road.segLen.length
+    const rPad = road.half + pad
+    for (let s = 0; s < count; s++) {
+      const a = road.points[s]
+      const b = road.points[(s + 1) % road.points.length]
+      const dx = b.x - a.x
+      const dz = b.z - a.z
+      const len2 = dx * dx + dz * dz || 1
+      segs.push({
+        ax: a.x, az: a.z, dx, dz, invLen2: 1 / len2, half: road.half,
+        minX: Math.min(a.x, b.x) - rPad, maxX: Math.max(a.x, b.x) + rPad,
+        minZ: Math.min(a.z, b.z) - rPad, maxZ: Math.max(a.z, b.z) + rPad,
+      })
+    }
+  }
+  const plazas = ALL_ISLANDS.map((t) => ({ x: t.x, z: t.z, r: t.id === 'hub' ? 24 : 15 }))
+  const segCount = segs.length
+  const plazaCount = plazas.length
+
   for (let j = 0; j < size; j++) {
-    const z = toWorld(j)
+    const z = j * invSpan - EDGE
     for (let i = 0; i < size; i++) {
-      const x = toWorld(i)
-      const rEdge = roadPaintEdge(x, z)
-      const pEdge = plazaEdge(x, z)
-      // Map [-12, +12] m into [0, 255]
-      const enc = (v: number) => Math.max(0, Math.min(255, Math.round((v / 24 + 0.5) * 255)))
+      const x = i * invSpan - EDGE
+      let pEdge = 40
+      for (let p = 0; p < plazaCount; p++) {
+        const pl = plazas[p]
+        const dx = x - pl.x
+        const dz = z - pl.z
+        if (Math.abs(dx) > pl.r + 24 || Math.abs(dz) > pl.r + 24) continue
+        const d = Math.hypot(dx, dz) - pl.r
+        if (d < pEdge) pEdge = d
+      }
+      let rEdge = pEdge
+      for (let s = 0; s < segCount; s++) {
+        const seg = segs[s]
+        if (x < seg.minX || x > seg.maxX || z < seg.minZ || z > seg.maxZ) continue
+        let u = ((x - seg.ax) * seg.dx + (z - seg.az) * seg.dz) * seg.invLen2
+        if (u < 0) u = 0
+        else if (u > 1) u = 1
+        const cx = seg.ax + seg.dx * u
+        const cz = seg.az + seg.dz * u
+        const d = Math.hypot(x - cx, z - cz) - seg.half
+        if (d < rEdge) rEdge = d
+      }
+      if (rEdge > 20) rEdge = 20
       const idx = (j * size + i) * 4
-      data[idx] = enc(rEdge)
-      data[idx + 1] = enc(pEdge)
+      // Map [-12, +12] m into [0, 255]
+      const rv = ((rEdge / 24 + 0.5) * 255 + 0.5) | 0
+      const pv = ((pEdge / 24 + 0.5) * 255 + 0.5) | 0
+      data[idx] = rv < 0 ? 0 : rv > 255 ? 255 : rv
+      data[idx + 1] = pv < 0 ? 0 : pv > 255 ? 255 : pv
       data[idx + 2] = 0
       data[idx + 3] = 255
     }
@@ -89,7 +136,9 @@ type Shader = Parameters<THREE.Material['onBeforeCompile']>[0]
 function Lagoon() {
   const clock = useMemo(() => ({ value: 0 }), [])
   const x = 187.5, z = 210
-  useFrame(({ clock: t }) => { clock.value = t.elapsedTime })
+  useFrame((_, dt) => {
+    if (!currentUi().simFrozen) clock.value += Math.min(dt, 0.05)
+  })
   const geometry = useMemo(() => {
     const g = new THREE.PlaneGeometry(170, 150, 68, 60).rotateX(-Math.PI / 2)
     const p = g.attributes.position, depth = new Float32Array(p.count)
@@ -127,26 +176,68 @@ export const VALLEY_GARDENS = ROADS.filter((road) => (road.kind === 'spoke' || r
   })
   .filter((g): g is { x: number; z: number; y: number; hue: string } => g !== null)
 
+const gardenRimGeo = new THREE.CylinderGeometry(2.1, 2.35, 0.36, 10)
+const gardenSoilGeo = new THREE.CylinderGeometry(1.85, 1.85, 0.08, 10)
+const gardenStemGeo = new THREE.CylinderGeometry(0.16, 0.22, 0.18, 6)
+const gardenBloomGeo = new THREE.IcosahedronGeometry(0.2, 0)
+const FLOWER_OFFSETS = [[-0.65, -0.35], [0.55, -0.45], [0.1, 0.65], [-0.4, 0.55], [0.8, 0.25]]
+
 function Gardens() {
+  const rimRef = useRef<THREE.InstancedMesh>(null)
+  const soilRef = useRef<THREE.InstancedMesh>(null)
+  const stemRef = useRef<THREE.InstancedMesh>(null)
+  const bloomRef = useRef<THREE.InstancedMesh>(null)
+  const count = VALLEY_GARDENS.length
+  const flowerCount = count * FLOWER_OFFSETS.length
+
+  useEffect(() => {
+    if (!count) return
+    const obj = new THREE.Object3D()
+    const col = new THREE.Color()
+    VALLEY_GARDENS.forEach((bed, i) => {
+      obj.position.set(bed.x, bed.y + 0.14, bed.z)
+      obj.rotation.set(0, 0, 0)
+      obj.scale.set(1, 1, 1)
+      obj.updateMatrix()
+      rimRef.current?.setMatrixAt(i, obj.matrix)
+      obj.position.set(bed.x, bed.y + 0.31, bed.z)
+      obj.updateMatrix()
+      soilRef.current?.setMatrixAt(i, obj.matrix)
+      col.set(bed.hue)
+      FLOWER_OFFSETS.forEach(([dx, dz], k) => {
+        const fi = i * FLOWER_OFFSETS.length + k
+        obj.position.set(bed.x + dx, bed.y + 0.47, bed.z + dz)
+        obj.updateMatrix()
+        stemRef.current?.setMatrixAt(fi, obj.matrix)
+        obj.position.set(bed.x + dx, bed.y + 0.64, bed.z + dz)
+        obj.updateMatrix()
+        bloomRef.current?.setMatrixAt(fi, obj.matrix)
+        bloomRef.current?.setColorAt(fi, col)
+      })
+    })
+    if (rimRef.current) rimRef.current.instanceMatrix.needsUpdate = true
+    if (soilRef.current) soilRef.current.instanceMatrix.needsUpdate = true
+    if (stemRef.current) stemRef.current.instanceMatrix.needsUpdate = true
+    if (bloomRef.current) {
+      bloomRef.current.instanceMatrix.needsUpdate = true
+      if (bloomRef.current.instanceColor) bloomRef.current.instanceColor.needsUpdate = true
+    }
+  }, [count])
+
+  if (!count) return null
   return <>
-    {VALLEY_GARDENS.map((bed, i) => (
-      <group key={i} position={[bed.x, bed.y, bed.z]}>
-        <mesh position={[0, 0.14, 0]} receiveShadow castShadow>
-          <cylinderGeometry args={[2.1, 2.35, 0.36, 10]} />
-          <meshStandardMaterial color="#875a3c" roughness={0.95} />
-        </mesh>
-        <mesh position={[0, 0.31, 0]} receiveShadow>
-          <cylinderGeometry args={[1.85, 1.85, 0.08, 10]} />
-          <meshStandardMaterial color="#4e3829" roughness={1} />
-        </mesh>
-        {[[-0.65, -0.35], [0.55, -0.45], [0.1, 0.65], [-0.4, 0.55], [0.8, 0.25]].map(([dx, dz], k) => (
-          <group key={k} position={[dx, 0.42, dz]}>
-            <mesh position={[0, 0.05, 0]}><cylinderGeometry args={[0.16, 0.22, 0.18, 6]} /><meshStandardMaterial color="#3c8a4b" roughness={1} /></mesh>
-            <mesh position={[0, 0.22, 0]}><icosahedronGeometry args={[0.2, 0]} /><meshStandardMaterial color={bed.hue} roughness={0.65} flatShading /></mesh>
-          </group>
-        ))}
-      </group>
-    ))}
+    <instancedMesh ref={rimRef} args={[gardenRimGeo, undefined, count]} receiveShadow castShadow>
+      <meshStandardMaterial color="#875a3c" roughness={0.95} />
+    </instancedMesh>
+    <instancedMesh ref={soilRef} args={[gardenSoilGeo, undefined, count]} receiveShadow>
+      <meshStandardMaterial color="#4e3829" roughness={1} />
+    </instancedMesh>
+    <instancedMesh ref={stemRef} args={[gardenStemGeo, undefined, flowerCount]}>
+      <meshStandardMaterial color="#3c8a4b" roughness={1} />
+    </instancedMesh>
+    <instancedMesh ref={bloomRef} args={[gardenBloomGeo, undefined, flowerCount]}>
+      <meshStandardMaterial roughness={0.65} flatShading />
+    </instancedMesh>
   </>
 }
 
@@ -163,7 +254,7 @@ export function Terrain() {
 
   const material = useMemo(() => {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.0 })
-    m.customProgramCacheKey = () => 'valley-sdf-road-v1'
+    m.customProgramCacheKey = () => 'valley-sdf-road-v2'
     m.onBeforeCompile = (shader: Shader) => {
       shader.uniforms.uSdf = { value: sdfTex }
       shader.uniforms.uEdge = { value: EDGE }
@@ -181,35 +272,35 @@ export function Terrain() {
           float dRoad = sdf.x;
           float dPlaza = sdf.y;
           vec2 q = vWorldXZ;
-          float grain = sin(q.x * 2.9 + q.y * 0.8) * sin(q.y * 2.3 - q.x * 0.7);
-          float soft = dRoad + 0.14 * grain;
+          // Smooth organic two-angle variation (no diagonal checkerboard banding).
+          float n1 = sin(q.x * 0.37 + q.y * 0.19) * cos(q.y * 0.31 - q.x * 0.23);
+          float n2 = sin(q.x * 1.13 - q.y * 0.87 + n1 * 1.4);
+          float soft = dRoad + 0.09 * n2;
 
           // Warm cobblestone/terracotta road and sandy sunlit plaza paving.
-          vec3 clay = mix(vec3(0.76, 0.49, 0.30), vec3(0.95, 0.76, 0.52), smoothstep(-0.8, 0.35, soft));
-          clay *= 0.96 + 0.035 * grain + 0.03 * sin(q.x * 0.41 + q.y * 0.52);
+          vec3 clay = mix(vec3(0.76, 0.49, 0.30), vec3(0.95, 0.76, 0.52), smoothstep(-0.85, 0.35, soft));
+          clay *= 0.96 + 0.03 * n1 + 0.015 * n2;
           // Subtle warm curb line right near road edge.
-          clay *= 1.0 - 0.11 * (1.0 - smoothstep(0.08, 0.55, abs(soft + 1.15)));
+          clay *= 1.0 - 0.09 * (1.0 - smoothstep(0.12, 0.6, abs(soft + 1.1)));
 
           // Subtle flagstone tile pattern inside plazas.
           float tileX = abs(fract(q.x * 0.25) - 0.5);
           float tileZ = abs(fract(q.y * 0.25) - 0.5);
-          float grout = 1.0 - 0.08 * (smoothstep(0.42, 0.48, tileX) + smoothstep(0.42, 0.48, tileZ));
+          float grout = 1.0 - 0.07 * (smoothstep(0.43, 0.48, tileX) + smoothstep(0.43, 0.48, tileZ));
           vec3 stone = mix(vec3(0.94, 0.79, 0.58), vec3(0.84, 0.66, 0.46), smoothstep(-10.0, 0.0, dPlaza)) * grout;
           float plazaMask = 1.0 - smoothstep(-0.4, 0.5, dPlaza);
           vec3 paved = mix(clay, stone, plazaMask * 0.85);
 
-          float roadMask = 1.0 - smoothstep(-0.32, 0.42, soft);
+          float roadMask = 1.0 - smoothstep(-0.34, 0.44, soft);
           // Wet-road darkening & puddles during rain.
           float puddle = smoothstep(0.35, 0.75, sin(q.x * 0.18 + q.y * 0.13) * cos(q.y * 0.22 - q.x * 0.11)) * uWet;
           paved *= mix(1.0, 0.62, uWet * (0.65 + 0.35 * puddle));
           paved = mix(paved, vec3(0.50, 0.60, 0.72), puddle * 0.22);
           diffuseColor.rgb = mix(diffuseColor.rgb * mix(1.0, 0.78, uWet), paved, roadMask);
+          float cachedRoadMask = roadMask * uWet;
         `).replace('#include <roughnessmap_fragment>', `
           #include <roughnessmap_fragment>
-          vec2 rUv = clamp((vWorldXZ + uEdge) / (2.0 * uEdge), 0.0, 1.0);
-          float rRoad = (texture2D(uSdf, rUv).r - 0.5) * 24.0;
-          float onRoadWet = (1.0 - smoothstep(-0.3, 0.4, rRoad)) * uWet;
-          roughnessFactor = mix(roughnessFactor, 0.22, onRoadWet * 0.85);
+          roughnessFactor = mix(roughnessFactor, 0.22, cachedRoadMask * 0.85);
         `)
     }
     return m

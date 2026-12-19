@@ -56,6 +56,13 @@ export default function App() {
   const ui = useStore(s => currentUi(s))
   const started = useStore(s => s.started)
   const muted = useStore(s => s.muted)
+  const [veil, setVeil] = useState(false)
+  useEffect(() => {
+    if (!started) return
+    setVeil(true)
+    const t = setTimeout(() => setVeil(false), 500)
+    return () => clearTimeout(t)
+  }, [started])
   useEffect(() => setMuted(muted || ui.simFrozen), [muted, ui.simFrozen])
   useEffect(() => {
     function keys(e: KeyboardEvent) {
@@ -93,6 +100,7 @@ export default function App() {
     <div className={`valley ${started ? 'entered' : ''}`} style={{ visibility: lost ? 'hidden' : undefined }}>
       <Boundary><Suspense fallback={null}><Scene /></Suspense></Boundary>
     </div>
+    {veil && <div className="start-veil" aria-hidden="true" />}
     <div inert={blocked}>
       {started ? <><HUD /><Kiosk /><TouchControls /></> : <Loader />}
     </div>

@@ -130,6 +130,23 @@ function Toasts() {
   )
 }
 
+function Banner() {
+  const banner = useStore(s => s.banner)
+  useEffect(() => {
+    if (!banner) return
+    const timer = setTimeout(() => useStore.setState(s => s.banner?.id === banner.id ? { banner: null } : s), 3000)
+    return () => clearTimeout(timer)
+  }, [banner])
+  if (!banner) return null
+  return (
+    <div key={banner.id} className="title-sting" role="status" aria-live="polite">
+      <div className="sting-bar" />
+      <strong>{banner.title}</strong>
+      <span>{banner.sub}</span>
+    </div>
+  )
+}
+
 function Opening() {
   const percent = useLive(() => live.pad.latched ? 0 : Math.ceil(live.pad.charge * 100), 40)
   if (!percent) return null
@@ -141,18 +158,27 @@ export function HUD() {
   const muted = useStore((s) => s.muted)
   const toggleMute = useStore((s) => s.toggleMute)
   const quality = useStore((s) => s.quality)
+  const qualityMode = useStore((s) => s.qualityMode)
   const setQuality = useStore((s) => s.setQuality)
+  const setQualityMode = useStore((s) => s.setQualityMode)
   const setGarage = useStore((s) => s.setGarage)
   const setFastNav = useStore((s) => s.setFastNav)
   const setAch = useStore((s) => s.setAchievementsOpen)
   const racing = useStore((s) => s.mode === 'circuit')
   const touch = isTouchDevice()
   if (!started) return <Flash />
-  const cycle = () => setQuality(quality === 'low' ? 'medium' : quality === 'medium' ? 'high' : 'low')
+  // Cycle preserves 'auto': auto -> low -> medium -> high -> auto
+  const cycle = () => {
+    if (qualityMode === 'auto') setQuality('low')
+    else if (quality === 'low') setQuality('medium')
+    else if (quality === 'medium') setQuality('high')
+    else setQualityMode('auto')
+  }
   return (
     <div className={`hud ${touch ? 'mobile' : ''} ${racing ? 'racing' : ''}`}>
       <Flash />
       <Toasts />
+      <Banner />
       {!racing && <Opening />}
       {racing ? <RaceHud /> : (
         <div className="hud-row">
@@ -163,7 +189,7 @@ export function HUD() {
             <Tool icon="garage" label="Garage" action={() => setGarage(true)} />
             <Tool icon="trophy" label="Achievements" action={() => setAch(true)} />
             <Tool icon={muted ? 'muted' : 'sound'} label={muted ? 'Unmute sound' : 'Mute sound'} action={() => { toggleMute(); setMuted(!muted) }} />
-            <Tool icon="graphics" label={`Graphics: ${quality}`} action={cycle} />
+            <Tool icon="graphics" label={qualityMode === 'auto' ? `Graphics: auto (${quality})` : `Graphics: ${quality}`} action={cycle} />
             <PauseTool />
           </div>
         </div>
