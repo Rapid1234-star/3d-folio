@@ -255,6 +255,6 @@ export function stepCar(dt: number, c: Controls, locked: boolean, mode: DriveMod
   car.roll += (rollT - car.roll) * Math.min(1, dt * 8)
   const pitchT = car.grounded ? -input.throttle * 0.035 - (car.boosting ? 0.025 : 0) : Math.max(-0.5, Math.min(0.5, -car.vy * 0.02))
   car.pitch += (pitchT - car.pitch) * Math.min(1, dt * 6)
-  car.wheelSpin += vf * dt / 0.46
+  car.wheelSpin += vf * dt / 0.49
   car.landKick *= Math.exp(-6 * dt)
 }

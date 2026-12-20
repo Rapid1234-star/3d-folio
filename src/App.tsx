@@ -57,7 +57,6 @@ export default function App() {
   const ui = useStore(s => currentUi(s))
   const started = useStore(s => s.started)
   const muted = useStore(s => s.muted)
-  const [veil, setVeil] = useState(false)
   const [orbiting, setOrbiting] = useState(false)
   const [powerCut, setPowerCut] = useState(false)
   useEffect(() => {
@@ -67,11 +66,9 @@ export default function App() {
   useEffect(() => {
     if (!started) return
     setOrbiting(isIntroOrbitActive())
-    setVeil(true)
     const onEnd = () => setOrbiting(false)
     window.addEventListener('sc-orbit-end', onEnd)
-    const t = setTimeout(() => setVeil(false), 320)
-    return () => { window.removeEventListener('sc-orbit-end', onEnd); clearTimeout(t) }
+    return () => { window.removeEventListener('sc-orbit-end', onEnd) }
   }, [started])
   useEffect(() => setMuted(muted || ui.simFrozen), [muted, ui.simFrozen])
   useEffect(() => {
@@ -133,7 +130,6 @@ export default function App() {
     <div className={`valley ${started ? 'entered' : ''}`} style={{ visibility: lost ? 'hidden' : undefined }}>
       <Boundary><Suspense fallback={null}><Scene /></Suspense></Boundary>
     </div>
-    {veil && <div className="start-veil" aria-hidden="true" />}
     {(orbiting || powerCut) && (
       <button
         className="orbit-skip"
@@ -143,7 +139,7 @@ export default function App() {
         Skip
       </button>
     )}
-    <div inert={blocked}>
+    <div inert={blocked} className={started ? 'hud-reveal' : undefined}>
       {started ? <><HUD /><Kiosk /><TouchControls /></> : <Loader />}
     </div>
     {lost ? <Failure lost /> : blocked ? <Rotate /> : ui.mode === 'map' ? <ValleyMap onTravel={(id: SectionId) => {

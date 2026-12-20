@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import gsap from 'gsap'
 import { ALL_ISLANDS, CIRCUIT_ORIGIN, ISLANDS, SECTION_ORDER } from './config'
+import { revealUniforms } from './reveal'
 import { Island } from './Islands'
 import { G, glow, toon, wedge } from './materials'
 import { car, placeCar, respawnCar } from './carPhysics'
@@ -61,13 +62,19 @@ function BeamMat({ color, alpha = .45, boot, pad }: { color: string; alpha?: num
 function IslandBeam({ pad }: { pad: Pad }) {
   const visited = useStore((s) => !!pad.section && s.visited.includes(pad.section))
   const boot = useRef({ value: visited ? 0 : 1 }).current
+  const gRef = useRef<THREE.Group>(null)
   useEffect(() => {
     const tween = gsap.to(boot, { value: visited ? 0 : 1, duration: .8 })
     return () => { tween.kill() }
   }, [visited, boot])
+  useFrame(() => {
+    if (!gRef.current) return
+    const dist = Math.hypot(pad.x - revealUniforms.uRevealCenter.value.x, pad.z - revealUniforms.uRevealCenter.value.y)
+    gRef.current.visible = revealUniforms.uRevealActive.value < 0.5 || dist <= revealUniforms.uRevealRadius.value
+  })
   const col = ISLANDS[pad.island].accent
   return (
-    <group position={[pad.x, pad.y, pad.z]}>
+    <group ref={gRef} position={[pad.x, pad.y, pad.z]} userData={{ noReveal: true }}>
       <mesh name={`beam:${pad.id}`} position={[0, 70, 0]}>
         <cylinderGeometry args={[1.2, 1.7, 140, 20, 1, true]} />
         <BeamMat color={col} boot={boot} pad={pad} />
@@ -80,6 +87,7 @@ function BigBeam() {
   const lit = useStore((s) => SECTION_ORDER.every((k) => s.visited.includes(k)))
   const boot = useMemo(() => ({ value: allDelivered() ? 1 : 0 }), [])
   const rings = useRef<THREE.Mesh[]>([])
+  const gRef = useRef<THREE.Group>(null)
   const first = useRef(true)
   useEffect(() => {
     gsap.to(boot, { value: lit ? 1 : 0, duration: first.current ? 0 : 3.2, delay: first.current ? 0 : 1.2, ease: 'power2.inOut' })
@@ -87,6 +95,10 @@ function BigBeam() {
   }, [lit, boot])
   useFrame(({ clock, camera }) => {
     if (useStore.getState().mode !== 'hub') return
+    if (gRef.current) {
+      const dist = Math.hypot(revealUniforms.uRevealCenter.value.x, revealUniforms.uRevealCenter.value.y)
+      gRef.current.visible = revealUniforms.uRevealActive.value < 0.5 || dist <= revealUniforms.uRevealRadius.value
+    }
     const t = clock.elapsedTime
     const fade = boot.value * smooth(9, 17, Math.hypot(car.x, car.z)) * smooth(6, 25, Math.hypot(camera.position.x, camera.position.z))
     rings.current.forEach((r, i) => {
@@ -100,7 +112,7 @@ function BigBeam() {
     })
   })
   return (
-    <group position={[0, 0, 0]}>
+    <group ref={gRef} position={[0, 0, 0]} userData={{ noReveal: true }}>
       <mesh position={[0, 300, 0]}>
         <cylinderGeometry args={[5, 9, 600, 28, 1, true]} />
         <BeamMat color="#ff6f61" alpha={0.9} boot={boot} />
@@ -423,8 +435,9 @@ function PadMesh({ pad }: { pad: Pad }) {
       ring.current.scale.set(r, r, 1)
     }
   })
+  const started = useStore(s => s.started)
   return (
-    <group position={[pad.x, pad.y + 0.12, pad.z]}>
+    <group position={[pad.x, pad.y + 0.12, pad.z]} visible={started || (pad.kind !== 'garage' && pad.kind !== 'race')}>
       {!done && <mesh geometry={G.cyl12} material={glow(color, 0.55, 0.35)} scale={[pad.r, 0.05, pad.r]} />}
       {done && <group ref={stamp}>
         <group rotation-x={-Math.PI / 2} position={[pad.r * .63, .16, pad.r * .2]}>
@@ -439,9 +452,9 @@ function PadMesh({ pad }: { pad: Pad }) {
       <mesh ref={ring} material={glow(color, 1.24)} rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[1, .037, 6, 44]} />
       </mesh>
-      {pad.kind === 'section' && !reading && <Label p={[0, 5, 0]} text={done ? `✓ ${pad.label}` : pad.label} sub={done ? 'Open again' : 'Stay 2s to deliver'} c={color} />}
-      {pad.kind === 'race' && <Label p={[0, 20, 0]} width={8} text={pad.label} sub={ready ? 'Skyline Circuit' : 'Light all districts'} c={color} />}
-      {pad.kind === 'garage' && <Label p={[0, 5, 0]} text={pad.label} sub="Customise car" c={color} />}
+      {started && pad.kind === 'section' && !reading && <Label p={[0, 5, 0]} text={done ? `✓ ${pad.label}` : pad.label} sub={done ? 'Open again' : 'Stay 2s to deliver'} c={color} />}
+      {started && pad.kind === 'race' && <Label p={[0, 20, 0]} width={8} text={pad.label} sub={ready ? 'Skyline Circuit' : 'Light all districts'} c={color} />}
+      {started && pad.kind === 'garage' && <Label p={[0, 5, 0]} text={pad.label} sub="Customise car" c={color} />}
     </group>
   )
 }
@@ -665,7 +678,7 @@ function BoostPads() {
 export function World() {
   registerWorld()
   const open = useStore(s => SECTION_ORDER.every(id => s.visited.includes(id)))
-  const hub = useStore(s => s.started && s.mode === 'hub')
+  const hub = useStore(s => s.mode === 'hub')
   const secret = ISLANDS.secret
   return (
     <group visible={hub}>

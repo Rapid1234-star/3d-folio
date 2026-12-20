@@ -3,18 +3,21 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Customization } from '../store'
 
-const ink = '#242038'
-const slate = '#38324e'
-const rubber = '#1a1829'
-const tread = '#2d2a42'
-const alloy = '#cdd5e6'
-const ivory = '#fff1d6'
-const amber = '#ffbe45'
-const ember = '#ff6b2b'
-const brushedGold = '#e6b852'
-const goldBright = '#ffd978'
-const tealTrim = '#23d2d4'
-const pearl = '#f4f6fc'
+// Rich stylized matte-armor off-road palette (high 3-value contrast at both 22:00 night & 16:00 day)
+const armor = '#2c2734'       // warm charcoal-slate armor fenders/bumpers (never flat dead black!)
+const armorDark = '#1c1824'   // deep chassis/underbody/recesses
+const armorLit = '#413a4d'    // raised bevels, louvers & hood scoop edges
+const rubber = '#1f1c26'      // dark rubber tires
+const tread = '#363142'       // visible knobby tread blocks
+const rimDark = '#292433'     // deep-dish rim barrel
+const alloy = '#b9c2d6'       // metallic trim, skid plate, exhaust tips
+const ivory = '#fff2dc'       // crisp plate & subtle highlights
+const amber = '#ffb838'       // signature warm amber LED bar & roof pods
+const amberHot = '#fff0a8'    // LED core glow
+const ember = '#ff6526'       // crest ember accent
+const gold = '#e8b954'        // brushed-gold crossed door blades
+const teal = '#26d4d6'        // subtle original tech accent
+const pearl = '#eef2fa'       // wing crest pearl half
 const half = Math.PI / 2
 
 function shade(hex: string, factor: number) {
@@ -28,7 +31,25 @@ function mkShapeGeo(pts: [number, number][], scale = 1) {
   return new T.ShapeGeometry(sh)
 }
 
-/** Original Sky Courier geometric twin-wing compass-spark crest with ember-orange flame tip. */
+/** Extruded polygonal side-profile mesh centered on X (width = depth), giving crisp angled facets! */
+function extrudeProfile(pts: [number, number][], width: number, bevel = 0.025) {
+  const sh = new T.Shape()
+  pts.forEach(([z, y], i) => (i ? sh.lineTo(z, y) : sh.moveTo(z, y)))
+  sh.closePath()
+  const g = new T.ExtrudeGeometry(sh, {
+    depth: width,
+    bevelEnabled: bevel > 0,
+    bevelSize: bevel,
+    bevelThickness: bevel,
+    bevelSegments: 1,
+  })
+  // Shape uses (x=z, y=y), extrude along Z -> map to world (X=depth, Y=y, Z=z)
+  g.translate(0, 0, -width / 2)
+  g.rotateY(-half)
+  return g
+}
+
+/** Original Sky Courier geometric twin-wing compass-spark crest with ember flame tip. */
 function wingCrest(
   add: (shape: T.BufferGeometry, color: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number) => void,
   scale: number,
@@ -38,54 +59,44 @@ function wingCrest(
   const cosX = Math.cos(rx), sinX = Math.sin(rx)
   const cosY = Math.cos(ry), sinY = Math.sin(ry)
   const local = (lx: number, ly: number, lz: number): [number, number, number] => {
-    // Rotate X then Y
     const y1 = ly * cosX - lz * sinX
     const z1 = ly * sinX + lz * cosX
     return [x + lx * cosY + z1 * sinY, y + y1, z - lx * sinY + z1 * cosY]
   }
   const blades: [number, number][][] = [
-    [[0.12, 0.04], [0.60, 0.36], [0.48, 0.14], [0.12, -0.04]],
-    [[0.10, -0.06], [0.50, 0.11], [0.40, -0.06], [0.10, -0.14]],
-    [[0.07, -0.15], [0.34, -0.10], [0.25, -0.22], [0.06, -0.21]],
+    [[0.12, 0.04], [0.58, 0.34], [0.46, 0.14], [0.12, -0.04]],
+    [[0.10, -0.06], [0.48, 0.11], [0.38, -0.06], [0.10, -0.14]],
+    [[0.07, -0.14], [0.32, -0.10], [0.24, -0.21], [0.06, -0.20]],
   ]
   for (const pts of blades) {
     const leftPts = pts.map(([px, py]): [number, number] => [-px, py])
-    add(mkShapeGeo(leftPts, scale), tealTrim, ...local(0, 0, 0.010), rx, ry, rz)
+    add(mkShapeGeo(leftPts, scale), teal, ...local(0, 0, 0.010), rx, ry, rz)
     add(mkShapeGeo(pts, scale), pearl, ...local(0, 0, 0.010), rx, ry, rz)
   }
-  // Thin gold outer wing outline backing
-  const backing = mkShapeGeo([[-0.63, 0.39], [-0.14, 0.11], [0, 0.28], [0.14, 0.11], [0.63, 0.39], [0.34, -0.24], [0, -0.28], [-0.34, -0.24]], scale)
-  add(backing, brushedGold, ...local(0, 0, 0.004), rx, ry, rz)
-  // Center 4-point compass spark diamond + ember flame crown
-  add(mkShapeGeo([[0, 0.27], [0.10, 0], [0, -0.22], [-0.10, 0]], scale), goldBright, ...local(0, 0.02 * scale, 0.016), rx, ry, rz)
-  add(mkShapeGeo([[0, 0.36], [0.075, 0.12], [0, 0.02], [-0.075, 0.12]], scale), ember, ...local(0, 0.06 * scale, 0.021), rx, ry, rz)
+  const back = mkShapeGeo([[-0.60, 0.37], [-0.14, 0.11], [0, 0.27], [0.14, 0.11], [0.60, 0.37], [0.32, -0.23], [0, -0.26], [-0.32, -0.23]], scale)
+  add(back, gold, ...local(0, 0, 0.004), rx, ry, rz)
+  add(mkShapeGeo([[0, 0.25], [0.09, 0], [0, -0.20], [-0.09, 0]], scale), amberHot, ...local(0, 0.02 * scale, 0.016), rx, ry, rz)
+  add(mkShapeGeo([[0, 0.34], [0.07, 0.12], [0, 0.02], [-0.07, 0.12]], scale), ember, ...local(0, 0.06 * scale, 0.020), rx, ry, rz)
 }
 
-/** Original brushed-gold crossed blades with a small ember flame chevron for both 2-door panels. */
+/** Crisp brushed-gold crossed blades badge on both recessed door panels. */
 function doorCrossedBlades(
   sbox: (c: string, w: number, h: number, d: number, ...pose: number[]) => void,
   add: (shape: T.BufferGeometry, color: string, x?: number, y?: number, z?: number, rx?: number, ry?: number, rz?: number) => void,
   side: -1 | 1,
 ) {
-  const x = side * 1.052
-  const y = 0.72
-  const z = 0.12
+  const x = side * 0.905
+  const y = 0.86
+  const z = 0.05
   for (const dir of [-1, 1]) {
     const rx = dir * 0.78
-    // Blade body
-    sbox(brushedGold, 0.016, 0.056, 0.56, x, y, z, rx, 0, 0)
-    // Brighter edge highlight along blade spine
-    sbox(goldBright, 0.018, 0.018, 0.48, x + side * 0.002, y, z, rx, 0, 0)
-    // Crossguard + handle grip angled along the same axis
+    sbox(gold, 0.018, 0.044, 0.42, x, y, z, rx, 0, 0)
+    sbox(amberHot, 0.02, 0.015, 0.35, x + side * 0.002, y, z, rx, 0, 0)
     const sinR = Math.sin(rx), cosR = Math.cos(rx)
-    const hz = z - cosR * 0.20
-    const hy = y + sinR * 0.20
-    sbox(ink, 0.022, 0.13, 0.032, x, hy, hz, rx, 0, 0)
-    sbox(brushedGold, 0.020, 0.038, 0.14, x, y + sinR * 0.28, z - cosR * 0.28, rx, 0, 0)
+    sbox(armorDark, 0.024, 0.11, 0.028, x, y + sinR * 0.16, z - cosR * 0.16, rx, 0, 0)
   }
-  // Small ember flame chevron at blade intersection
-  const chevron = mkShapeGeo([[0, 0.11], [0.065, -0.02], [0.025, -0.02], [0, -0.075], [-0.025, -0.02], [-0.065, -0.02]], 1)
-  add(chevron, ember, x + side * 0.013, y + 0.005, z, 0, side > 0 ? half : -half, 0)
+  const chevron = mkShapeGeo([[0, 0.09], [0.052, -0.02], [0.022, -0.02], [0, -0.065], [-0.022, -0.02], [-0.052, -0.02]], 1)
+  add(chevron, ember, x + side * 0.013, y + 0.004, z, 0, side > 0 ? half : -half, 0)
 }
 
 function batch(ao = false) {
@@ -100,7 +111,7 @@ function batch(ao = false) {
     const colors = new Float32Array(pos.count * 3)
     for (let i = 0; i < pos.count; i++) {
       const yVal = pos.getY(i)
-      const k = ao ? 0.80 + 0.22 * T.MathUtils.smoothstep(yVal, 0.28, 1.24) : 1
+      const k = ao ? 0.78 + 0.24 * T.MathUtils.smoothstep(yVal, 0.34, 1.55) : 1
       colors[i * 3] = c.r * k
       colors[i * 3 + 1] = c.g * k
       colors[i * 3 + 2] = c.b * k
@@ -124,255 +135,272 @@ function batch(ao = false) {
   return { add, rbox, sbox, finish }
 }
 
-type Station = [number, number, number, number, number, number?]
-
-function loft(stations: Station[], segments = 20, defaultPow = 0.40) {
-  const vertices: number[] = []
-  const indices: number[] = []
-  const spow = (v: number, p: number) => Math.sign(v) * Math.abs(v) ** p
-  for (const [z, w, low, high, taper, pow = defaultPow] of stations) {
-    const start = vertices.length / 3
-    for (let i = 0; i < segments; i++) {
-      const a = (i * Math.PI * 2) / segments
-      const cx = spow(Math.cos(a), pow)
-      const sy = spow(Math.sin(a), pow)
-      const t = (1 + sy) * 0.5
-      vertices.push(w * cx * (1 - taper * t), low + t * (high - low), z)
-      const p = start + i
-      const q = start + ((i + 1) % segments)
-      if (start) indices.push(p - segments, q - segments, p, p, q - segments, q)
-    }
-  }
-  const end = vertices.length / 3 - segments
-  for (let i = 1; i < segments - 1; i++) {
-    indices.push(0, i + 1, i)
-    indices.push(end, end + i, end + i + 1)
-  }
-  const g = new T.BufferGeometry()
-  g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
-  g.setIndex(indices)
-  g.computeVertexNormals()
-  return g
-}
-
+/**
+ * Sculpted Muscular Off-Road 4x4 (Bruno-Simon craft level, 100% original Sky Courier geometry):
+ * - Continuous wrap-around sculpted armored fender arches flowing into heavy rock sliders
+ * - Tapered aggressive stance (narrower armored cab sitting proud inside wide flared arches!)
+ * - Sculpted raised hood cowl + dual recessed side louver strips + original twin-wing crest
+ * - Crisp angular cab with recessed dark windows + slanted armored rear roll-cage & 4 amber roof pods
+ * - Recessed glowing amber horizontal LED visor bar + ribbed armored front bumper
+ * - Clean rear fascia with wide twin horizontal LED tail lamps, diffuser, twin exhausts & crisp plate
+ */
 export function coachwork({ body, accent, decal }: Customization) {
-  const bodyDark = shade(body, 0.78)
+  const bodyShade = shade(body, 0.80)
   const shell = batch(true)
+  const glass = batch(false)
   const headlights = batch(false)
   const brakes = batch(false)
   const { add, rbox, sbox } = shell
 
-  // ── 1. Compact 2-door rugged 4x4 lower tub (wide stance, tight overhangs) ──
-  add(loft([
-    [-2.04, 0.90, 0.48, 1.00, 0.05, 0.40],
-    [-1.92, 1.03, 0.41, 1.12, 0.04, 0.36],
-    [-1.30, 1.05, 0.40, 1.14, 0.04, 0.36],
-    [-0.45, 1.04, 0.39, 1.12, 0.03, 0.36],
-    [0.55, 1.04, 0.39, 1.11, 0.04, 0.36],
-    [1.15, 1.04, 0.40, 1.12, 0.05, 0.38],
-    [1.72, 1.00, 0.44, 1.07, 0.06, 0.40],
-    [2.05, 0.88, 0.50, 0.98, 0.08, 0.46],
-  ], 20, 0.38), body)
-
-  // Armored skid chassis pan + dark inner wheel-well housings (prevents any see-through clipping)
-  rbox(ink, 1.66, 0.20, 3.66, 0.06, 0, 0.39, 0)
-  for (const s of [-1, 1]) {
-    for (const z of [-1.29, 1.29]) {
-      add(new T.CylinderGeometry(0.49, 0.49, 0.34, 12), rubber, s * 0.86, 0.46, z, 0, 0, half)
-    }
+  // ── 1. Sculpted armored under-chassis, skid pan & wheel-well core ──
+  rbox(armorDark, 1.54, 0.24, 3.68, 0.06, 0, 0.44, 0)
+  for (const zAx of [-1.30, 1.30]) {
+    add(new T.CylinderGeometry(0.08, 0.08, 1.88, 8), armor, 0, 0.48, zAx, 0, 0, half)
   }
 
-  // Sculpted hood + clean louver vents + dark cowl + wipers + original twin-wing compass-spark crest
-  rbox(body, 1.44, 0.09, 1.04, 0.036, 0, 1.11, 1.38, 0.06)
-  rbox(bodyDark, 0.78, 0.036, 0.70, 0.016, 0, 1.142, 1.44, 0.06)
-  for (const s of [-1, 1]) {
-    sbox(ink, 0.14, 0.018, 0.045, s * 0.48, 1.148, 1.04, 0.06)
-    // Hood latches
-    sbox(ink, 0.055, 0.055, 0.09, s * 0.82, 1.02, 1.82)
-  }
-  wingCrest(add, 0.44, 0, 1.168, 1.46, -half + 0.06, 0, 0)
-  sbox(ink, 1.50, 0.042, 0.16, 0, 1.12, 0.89, 0.05)
-  for (const s of [-1, 1]) sbox(ink, 0.44, 0.022, 0.022, s * 0.28 - 0.1, 1.146, 0.87, 0, 0.14, 0.06)
+  // ── 2. Muscular tapered main body hull (sculpted side profile extruded, NOT a square brick!) ──
+  const lowerHullProfile: [number, number][] = [
+    [-1.96, 0.56],
+    [-1.88, 1.06],
+    [-1.12, 1.18],
+    [0.72, 1.18],
+    [1.82, 1.08],
+    [2.04, 0.90],
+    [2.02, 0.56],
+    [1.76, 0.48],
+    [-1.78, 0.48],
+  ]
+  add(extrudeProfile(lowerHullProfile, 1.66, 0.055), body)
 
-  // ── 2. Clean 2-door greenhouse + BARE painted roof (no pods, rails, crossbars, lip, or roof decals!) ──
-  const glass = loft([
-    [-1.42, 0.81, 1.10, 1.18, 0.10, 0.40],
-    [-1.08, 0.90, 1.10, 1.67, 0.16, 0.36],
-    [-0.78, 0.92, 1.10, 1.72, 0.16, 0.34],
-    [0.24, 0.92, 1.09, 1.72, 0.16, 0.34],
-    [0.42, 0.90, 1.09, 1.66, 0.16, 0.36],
-    [0.92, 0.83, 1.08, 1.15, 0.10, 0.42],
-  ], 18, 0.38)
-  const gPos = glass.attributes.position
-  const gCol = new Float32Array(gPos.count * 3)
-  const gLow = new T.Color('#161a34')
-  const gHigh = new T.Color('#4f799e')
-  const tmp = new T.Color()
-  for (let i = 0; i < gPos.count; i++) {
-    const t = T.MathUtils.clamp((gPos.getY(i) - 1.08) / 0.64, 0, 1)
-    tmp.copy(gLow).lerp(gHigh, t ** 2.3)
-    tmp.toArray(gCol, i * 3)
-  }
-  glass.setAttribute('color', new T.BufferAttribute(gCol, 3))
+  // Sculpted angular passenger cab profile (narrower than body = sexy aggressive shoulder!)
+  const cabProfile: [number, number][] = [
+    [-0.78, 1.12],
+    [-0.72, 1.72],
+    [0.32, 1.72],
+    [0.68, 1.12],
+  ]
+  add(extrudeProfile(cabProfile, 1.54, 0.045), body)
 
-  // Smooth bare painted roof panel (strictly clean — no rails, pods, crossbars, or decals!)
-  rbox(body, 1.56, 0.11, 1.32, 0.048, 0, 1.73, -0.26)
+  // Recessed armored rear utility bed behind the cab (sits crisp inside the sloped sport-cage!)
+  rbox(armor, 1.50, 0.16, 1.08, 0.04, 0, 1.14, -1.32)
+  rbox(armorLit, 1.18, 0.10, 0.80, 0.03, 0, 1.22, -1.30)
+  // Subtle accent bed tie-down rails
   for (const s of [-1, 1]) {
-    // Structural A-pillar, B-pillar & fastback sport-bar cage tubes
-    rbox(body, 0.11, 0.80, 0.12, 0.036, s * 0.78, 1.41, 0.66, -0.68, 0, s * 0.16)
-    sbox(ink, 0.085, 0.65, 0.10, s * 0.84, 1.40, -0.26, 0.03, 0, s * 0.20)
-    rbox(ink, 0.10, 0.88, 0.10, 0.038, s * 0.77, 1.41, -1.24, 0.84, 0, s * 0.14)
-    rbox(body, 0.095, 0.82, 0.14, 0.036, s * 0.73, 1.41, -1.04, 0.56, 0, s * 0.14)
+    sbox(armorDark, 0.08, 0.08, 0.94, s * 0.68, 1.24, -1.32)
+    sbox(teal, 0.035, 0.03, 0.72, s * 0.62, 1.28, -1.32)
   }
 
-  // Rear cargo deck + obsidian/pearl/cyan louvered aero tailgate insert (ZERO PlayStation glyphs)
-  sbox(ink, 1.34, 0.08, 0.56, 0, 1.135, -1.56)
+  // ── 3. Recessed crisp dark cab windows (windshield, side front/rear, flat cab back) ──
+  // Front windshield angled neatly flush into the cab slope
+  glass.sbox('#1d243b', 1.38, 0.48, 0.05, 0, 1.44, 0.515, -0.54)
+  glass.sbox('#3b5a7d', 1.30, 0.14, 0.054, 0, 1.57, 0.44, -0.54)
+  // Rear cab window
+  glass.sbox('#1b2238', 1.30, 0.42, 0.05, 0, 1.45, -0.78)
+  // Twin side recessed door windows with painted divider pillar
   for (const s of [-1, 1]) {
-    sbox(pearl, 0.34, 0.038, 0.40, s * 0.54, 1.18, -1.58)
-    sbox(tealTrim, 0.044, 0.034, 0.36, s * 0.36, 1.182, -1.58)
-    for (let v = 0; v < 3; v++) {
-      sbox(slate, 0.22, 0.02, 0.042, s * 0.54, 1.204, -1.46 - v * 0.11, 0, s * 0.22, 0)
-    }
-  }
-  sbox(ink, 0.62, 0.042, 0.24, 0, 1.184, -1.58)
-  sbox(tealTrim, 0.48, 0.02, 0.038, 0, 1.208, -1.69)
-
-  // ── 3. Armored trapezoidal fender flares, rock sliders, mirrors & crossed door blades ──
-  for (const s of [-1, 1]) {
-    for (const z of [-1.29, 1.29]) {
-      sbox(ink, 0.20, 0.115, 0.74, s * 1.11, 0.99, z)
-      sbox(ink, 0.20, 0.44, 0.14, s * 1.11, 0.79, z + 0.43, -0.38)
-      sbox(ink, 0.20, 0.44, 0.14, s * 1.11, 0.79, z - 0.43, 0.38)
-      sbox(accent, 0.048, 0.044, 0.64, s * 1.205, 1.01, z)
-      sbox(ink, 0.26, 0.22, 0.036, s * 1.05, 0.30, z - 0.58)
-    }
-    // Rock slider step + door seams + flush handle (clear of crossed blades at z=0.12)
-    rbox(ink, 0.16, 0.11, 1.54, 0.036, s * 1.04, 0.41, 0)
-    sbox(accent, 0.075, 0.048, 1.46, s * 1.09, 0.42, 0)
-    sbox(ink, 0.018, 0.60, 0.022, s * 1.048, 0.73, 0.56)
-    sbox(ink, 0.018, 0.60, 0.022, s * 1.048, 0.73, -0.34)
-    rbox(ink, 0.052, 0.052, 0.18, 0.016, s * 1.06, 0.97, -0.18)
-    // Original brushed-gold crossed door blades with small ember flame chevron
+    glass.sbox('#1d243b', 0.04, 0.36, 0.44, s * 0.815, 1.45, 0.12)
+    glass.sbox('#1d243b', 0.04, 0.36, 0.44, s * 0.815, 1.45, -0.40)
+    // Door frame recess outline + painted vertical center pillar
+    sbox(bodyShade, 0.025, 0.50, 0.06, s * 0.822, 1.44, -0.14)
+    sbox(armorDark, 0.02, 0.52, 0.022, s * 0.885, 0.88, 0.44)
+    sbox(armorDark, 0.02, 0.52, 0.022, s * 0.885, 0.88, -0.14)
+    sbox(armorDark, 0.02, 0.52, 0.022, s * 0.885, 0.88, -0.70)
+    // Compact flush handles
+    rbox(armor, 0.05, 0.05, 0.16, 0.015, s * 0.895, 1.04, -0.02)
+    rbox(armor, 0.05, 0.05, 0.16, 0.015, s * 0.895, 1.04, -0.56)
+    // Original brushed-gold crossed door blades on lower front door
     doorCrossedBlades(sbox, add, s as -1 | 1)
-    // Rugged square side mirrors
-    sbox(ink, 0.18, 0.062, 0.062, s * 0.98, 1.20, 0.54)
-    rbox(ink, 0.21, 0.16, 0.16, 0.04, s * 1.12, 1.26, 0.52)
-    sbox(body, 0.18, 0.046, 0.14, s * 1.12, 1.31, 0.53)
+    // Sleek angled side wing mirrors mounted on forward cowl corner
+    sbox(armor, 0.18, 0.055, 0.055, s * 0.90, 1.24, 0.56)
+    rbox(armorLit, 0.20, 0.13, 0.15, 0.035, s * 1.02, 1.27, 0.52, 0, s * 0.18, 0)
   }
 
-  // ── 4. Front fascia (+Z): original 3-bar/hex grille, round LED headlamps, amber fog pods ──
-  rbox(ink, 1.92, 0.24, 0.30, 0.06, 0, 0.52, 1.98)
-  sbox(alloy, 1.12, 0.065, 0.34, 0, 0.38, 2.02, -0.48)
-  // Winch fairlead slot
-  rbox(slate, 0.46, 0.11, 0.08, 0.025, 0, 0.52, 2.12)
-  sbox(alloy, 0.30, 0.04, 0.04, 0, 0.52, 2.155)
+  // ── 4. Iconic continuous sculpted ARMORED FENDER ARCHES flowing into rock sliders! ──
+  const archProfile: [number, number][] = [
+    // Outer silhouette wraps seamlessly from front bumper -> over front wheel -> rock slider -> over rear wheel -> rear bed!
+    [-1.96, 0.54],
+    [-1.82, 0.96],
+    [-1.56, 1.14],
+    [-1.04, 1.14],
+    [-0.78, 0.86],
+    [-0.64, 0.56],
+    [0.64, 0.56],
+    [0.80, 0.86],
+    [1.04, 1.14],
+    [1.56, 1.14],
+    [1.82, 0.96],
+    [1.98, 0.54],
+    // Inner cutouts over the two chunky tires + rock slider bottom line
+    [1.76, 0.44],
+    [1.68, 0.82],
+    [1.46, 0.98],
+    [1.14, 0.98],
+    [0.92, 0.82],
+    [0.82, 0.44],
+    [-0.82, 0.44],
+    [-0.92, 0.82],
+    [-1.14, 0.98],
+    [-1.46, 0.98],
+    [-1.68, 0.82],
+    [-1.76, 0.44],
+  ]
   for (const s of [-1, 1]) {
-    // Tow hooks (custom.accent)
-    sbox(accent, 0.075, 0.075, 0.14, s * 0.68, 0.50, 2.13)
-    // Bumper-mounted round amber fog pods (Option C signature!)
-    add(new T.CylinderGeometry(0.082, 0.095, 0.12, 12), ink, s * 0.40, 0.64, 2.09, half)
-    headlights.add(new T.CylinderGeometry(0.062, 0.062, 0.045, 12), amber, s * 0.40, 0.64, 2.14, half)
+    add(extrudeProfile(archProfile, 0.30, 0.038), armor, s * 1.01, 0, 0)
+    // Subtle raised bevel trim along the flat top of each fender arch (follows custom.accent!)
+    for (const z of [-1.30, 1.30]) {
+      sbox(accent, 0.045, 0.035, 0.52, s * 1.135, 1.16, z)
+      // Recessed dark wheel-well liner shield behind tire
+      add(new T.CylinderGeometry(0.49, 0.49, 0.28, 12), armorDark, s * 0.84, 0.50, z, 0, 0, half)
+    }
+    // Thick armored tubular rock-slider step accent
+    rbox(armorLit, 0.14, 0.075, 1.24, 0.028, s * 1.12, 0.49, 0)
+    sbox(accent, 0.035, 0.03, 1.06, s * 1.185, 0.49, 0)
   }
-  // Recessed dark grille housing with 3 original horizontal bars + hex center badge
-  rbox(ink, 1.50, 0.34, 0.14, 0.04, 0, 0.82, 2.00)
-  for (const yBar of [0.73, 0.82, 0.91]) {
-    rbox(slate, 0.86, 0.042, 0.055, 0.014, 0, yBar, 2.065)
-  }
-  // Subtle hex frame behind the center bar
-  add(new T.CylinderGeometry(0.11, 0.11, 0.036, 6), alloy, 0, 0.82, 2.075, half)
-  add(new T.CylinderGeometry(0.075, 0.075, 0.042, 6), ink, 0, 0.82, 2.08, half)
-  // Twin round LED headlamps (distinctive classic 4x4 eyes)
+
+  // ── 5. Sculpted HOOD POWER-DOME + dual recessed louver strips + original twin-wing crest ──
+  // Raised angular charcoal power-scoop sitting squarely on the painted hood
+  rbox(armor, 0.72, 0.11, 0.74, 0.032, 0, 1.24, 1.30, 0.06)
+  rbox(armorLit, 0.54, 0.055, 0.54, 0.02, 0, 1.29, 1.28, 0.06)
+  // Original Sky Courier twin-wing compass-spark crest nestled sharply on the front hood nose
+  wingCrest(add, 0.36, 0, 1.23, 1.72, -half + 0.14, 0, 0)
+  // Dual recessed side hood louver strips (classic aggressive 4x4 detail!)
   for (const s of [-1, 1]) {
-    add(new T.CylinderGeometry(0.165, 0.175, 0.10, 16), ink, s * 0.56, 0.83, 2.04, half)
-    add(new T.TorusGeometry(0.145, 0.018, 6, 16), alloy, s * 0.56, 0.83, 2.095)
-    headlights.add(new T.CylinderGeometry(0.132, 0.132, 0.036, 16), '#fff3cf', s * 0.56, 0.83, 2.088, half)
-    // Small amber corner turn pod below headlamp
-    headlights.add(new T.CylinderGeometry(0.036, 0.036, 0.032, 10), amber, s * 0.56, 0.65, 2.085, half)
+    sbox(armor, 0.16, 0.038, 0.66, s * 0.56, 1.21, 1.32, 0.06)
+    for (let i = 0; i < 5; i++) {
+      sbox(armorDark, 0.11, 0.025, 0.055, s * 0.56, 1.232, 1.08 + i * 0.12, 0.06)
+    }
   }
 
-  // ── 5. Rear fascia (-Z): louvered obsidian/pearl/cyan tailgate + wide twin tail lamps ──
-  rbox(ink, 1.92, 0.28, 0.30, 0.06, 0, 0.50, -1.96)
-  sbox(slate, 1.06, 0.14, 0.12, 0, 0.40, -2.07)
-  for (const x of [-0.34, -0.11, 0.11, 0.34]) sbox(ink, 0.036, 0.13, 0.095, x, 0.40, -2.12)
-
-  // Louvered obsidian / pearl / cyan tailgate panel (NO PlayStation glyphs)
-  sbox(ink, 1.02, 0.46, 0.04, 0, 0.82, -2.035)
+  // ── 6. Signature angled EXOSKELETON ROLL-CAGE + 4 recessed AMBER ROOF PODS! ──
+  // Roof matte armored center panel framing the cab top
+  rbox(armor, 1.34, 0.06, 0.72, 0.025, 0, 1.77, -0.18)
   for (const s of [-1, 1]) {
-    // Pearl shoulder blades + angled cyan energy accents (echoes Option C rear flanks)
-    sbox(pearl, 0.16, 0.32, 0.028, s * 0.42, 0.83, -2.055)
-    sbox(tealTrim, 0.036, 0.20, 0.028, s * 0.48, 0.84, -2.062, 0, 0, s * 0.28)
-    sbox(tealTrim, 0.036, 0.16, 0.028, s * 0.48, 0.72, -2.062, 0, 0, -s * 0.28)
-    // Wide twin horizontal LED tail lamps aligned with BoostTrails [±0.76, 0.90, -2.08]
-    rbox(ink, 0.46, 0.20, 0.12, 0.04, s * 0.76, 0.90, -2.02)
-    brakes.rbox('#ff3442', 0.38, 0.105, 0.044, 0.02, s * 0.76, 0.90, -2.082)
-    brakes.sbox('#ff96a1', 0.26, 0.038, 0.028, s * 0.76, 0.90, -2.10)
-    // Compact twin exhaust tips aligned with BoostTrails [±0.64, 0.454, -2.19]
-    add(new T.CylinderGeometry(0.095, 0.105, 0.24, 12), alloy, s * 0.64, 0.44, -2.06, half)
-    add(new T.CylinderGeometry(0.072, 0.072, 0.04, 10), ink, s * 0.64, 0.44, -2.17, half)
+    // Sleek angled A-pillar cage rail flowing up to roof and sweeping cleanly BACK to rear fender!
+    const cageProfile: [number, number][] = [
+      [-1.78, 1.14],
+      [-1.22, 1.56],
+      [-0.74, 1.84],
+      [0.34, 1.84],
+      [0.38, 1.72],
+      [-0.70, 1.72],
+      [-1.18, 1.44],
+      [-1.62, 1.14],
+    ]
+    add(extrudeProfile(cageProfile, 0.11, 0.02), armor, s * 0.68, 0, 0)
+    // Inner rear diagonal support strut
+    rbox(armorLit, 0.08, 0.64, 0.08, 0.02, s * 0.54, 1.46, -1.10, 0.62)
   }
-  // Upper louver slats above recessed plate
-  for (let i = 0; i < 3; i++) sbox(slate, 0.48, 0.024, 0.026, 0, 0.98 - i * 0.04, -2.058)
-  // Recessed center ivory license plate (3 simple neutral ticks)
-  sbox(ink, 0.56, 0.20, 0.042, 0, 0.78, -2.05)
-  sbox(ivory, 0.50, 0.15, 0.028, 0, 0.78, -2.072)
-  for (let i = -1; i <= 1; i++) sbox(ink, 0.052, 0.078, 0.014, i * 0.11, 0.78, -2.086, 0, 0, -0.20)
-  // Subtle centered twin-wing badge on upper deck edge
-  wingCrest(add, 0.24, 0, 1.07, -2.06, 0, Math.PI, 0)
+  // Crossbar housing + 4 iconic glowing amber LED roof light pods
+  rbox(armor, 1.38, 0.095, 0.22, 0.03, 0, 1.84, 0.28)
+  for (const x of [-0.45, -0.15, 0.15, 0.45]) {
+    rbox(armorLit, 0.20, 0.115, 0.16, 0.024, x, 1.86, 0.34)
+    headlights.rbox(amber, 0.15, 0.068, 0.04, 0.015, x, 1.86, 0.42)
+    headlights.sbox(amberHot, 0.10, 0.032, 0.025, x, 1.86, 0.442)
+  }
 
-  // ── 6. Decals relocated to verified hood-flank slots (clear of crest AND bare roof!) ──
+  // ── 7. Aggressive FRONT FASCIA (+Z): glowing amber visor LED bar + ribbed armored bumper! ──
+  // Heavy angled full-width steel bumper
+  rbox(armor, 2.04, 0.30, 0.34, 0.055, 0, 0.60, 1.98)
+  for (let i = -3; i <= 3; i++) sbox(armorLit, 0.06, 0.24, 0.09, i * 0.16, 0.56, 2.13)
+  // Brushed alloy skid plate tucked sharply underneath bumper
+  sbox(alloy, 1.06, 0.075, 0.36, 0, 0.41, 1.96, -0.50)
+  for (const s of [-1, 1]) sbox(accent, 0.085, 0.075, 0.13, s * 0.72, 0.56, 2.14)
+
+  // Recessed armored front grille slot with bold glowing amber LED light bar + outer corner pods!
+  rbox(armorDark, 1.66, 0.28, 0.14, 0.035, 0, 0.90, 1.99)
+  // Center wide glowing amber LED visor bar
+  headlights.rbox(amber, 0.86, 0.125, 0.055, 0.02, 0, 0.90, 2.06)
+  headlights.sbox(amberHot, 0.74, 0.056, 0.035, 0, 0.90, 2.085)
+  // Twin outer amber corner headlamps separated by slim vertical armor mullions
+  for (const s of [-1, 1]) {
+    sbox(armor, 0.07, 0.22, 0.10, s * 0.47, 0.90, 2.05)
+    headlights.rbox(amber, 0.28, 0.13, 0.055, 0.02, s * 0.65, 0.90, 2.055)
+    headlights.sbox(amberHot, 0.20, 0.062, 0.035, s * 0.65, 0.90, 2.08)
+  }
+
+  // ── 8. Clean Sculpted REAR FASCIA (-Z): wide twin LED tail lamps, diffuser, twin exhausts! ──
+  // Heavy angled rear armored bumper & vertical-fin diffuser
+  rbox(armor, 2.02, 0.28, 0.30, 0.055, 0, 0.56, -1.94)
+  sbox(armorDark, 1.12, 0.16, 0.12, 0, 0.45, -2.05)
+  for (const x of [-0.36, -0.12, 0.12, 0.36]) sbox(armorLit, 0.04, 0.14, 0.095, x, 0.45, -2.10)
+
+  // Clean recessed tailgate panel with subtle pearl/teal tech flanks (NO donut blocking plate/window!)
+  rbox(armor, 1.04, 0.36, 0.05, 0.02, 0, 0.88, -1.97)
+  for (const s of [-1, 1]) {
+    sbox(pearl, 0.12, 0.26, 0.03, s * 0.43, 0.88, -1.995)
+    sbox(teal, 0.034, 0.22, 0.03, s * 0.48, 0.88, -2.002)
+    // Bold wide horizontal LED tail lamps aligned cleanly with BoostTrails [±0.78, 0.90, -2.08]
+    rbox(armorDark, 0.46, 0.20, 0.12, 0.035, s * 0.78, 0.90, -1.96)
+    brakes.rbox('#ff3344', 0.38, 0.11, 0.045, 0.02, s * 0.78, 0.90, -2.03)
+    brakes.sbox('#ff96a2', 0.26, 0.04, 0.028, s * 0.78, 0.90, -2.05)
+    // Compact twin alloy exhaust tips aligned cleanly with BoostTrails [±0.64, 0.46, -2.16]
+    add(new T.CylinderGeometry(0.095, 0.105, 0.24, 12), alloy, s * 0.64, 0.46, -2.04, half)
+    add(new T.CylinderGeometry(0.072, 0.072, 0.04, 10), armorDark, s * 0.64, 0.46, -2.15, half)
+  }
+  // Crisp center recessed ivory license plate (100% unobstructed!)
+  sbox(armorDark, 0.56, 0.20, 0.042, 0, 0.88, -1.995)
+  sbox(ivory, 0.50, 0.15, 0.028, 0, 0.88, -2.018)
+  for (let i = -1; i <= 1; i++) sbox(armorDark, 0.052, 0.078, 0.014, i * 0.11, 0.88, -2.034, 0, 0, -0.20)
+  // Small centered twin-wing crest badge on rear upper tailgate rim
+  wingCrest(add, 0.24, 0, 1.13, -1.99, 0, Math.PI, 0)
+
+  // ── 9. Decals cleanly integrated along the front hood flanks (clear of power dome & louvers!) ──
   if (decal === 'stripe') {
     for (const s of [-1, 1]) {
-      sbox(accent, 0.13, 0.016, 0.62, s * 0.56, 1.158, 1.44, 0.06)
+      sbox(accent, 0.10, 0.016, 0.62, s * 0.74, 1.195, 1.32, 0.06)
     }
   } else if (decal === 'dots') {
     for (const s of [-1, 1]) {
-      for (const [z, r] of [[1.24, 0.058], [1.44, 0.070], [1.64, 0.050]] as const) {
-        add(new T.CylinderGeometry(r, r, 0.016, 12), accent, s * 0.56, 1.158 - (z - 1.44) * 0.06, z, 0.06)
+      for (const [z, r] of [[1.12, 0.052], [1.34, 0.062], [1.56, 0.046]] as const) {
+        add(new T.CylinderGeometry(r, r, 0.016, 10), accent, s * 0.74, 1.196, z, 0.06)
       }
     }
   } else if (decal === 'star') {
-    const spark = mkShapeGeo([[0, 0.14], [0.045, 0.045], [0.14, 0], [0.045, -0.045], [0, -0.14], [-0.045, -0.045], [-0.14, 0], [-0.045, 0.045]], 1)
+    const spark = mkShapeGeo([[0, 0.11], [0.036, 0.036], [0.11, 0], [0.036, -0.036], [0, -0.11], [-0.036, -0.036], [-0.11, 0], [-0.036, 0.036]], 1)
     for (const s of [-1, 1]) {
-      add(spark.clone(), accent, s * 0.56, 1.162, 1.44, -half + 0.06, 0, 0)
+      add(spark.clone(), accent, s * 0.74, 1.202, 1.34, -half + 0.06, 0, 0)
     }
     spark.dispose()
   }
 
-  return { shell: shell.finish(), glass, headlights: headlights.finish(), brakes: brakes.finish() }
+  return {
+    shell: shell.finish(),
+    glass: glass.finish(),
+    headlights: headlights.finish(),
+    brakes: brakes.finish(),
+  }
 }
 
 export function wheelGeometry(style: Customization['wheels'], accent: string) {
   const { add, sbox, finish } = batch(false)
   const chunky = style === 'chunky'
-  const w = chunky ? 0.46 : 0.40
-  add(new T.CylinderGeometry(0.425, 0.425, w, 18), rubber, 0, 0, 0, 0, 0, half)
-  for (const s of [-1, 1]) add(new T.TorusGeometry(0.372, 0.088, 6, 18), rubber, s * (w / 2 - 0.06), 0, 0, 0, half)
+  const w = chunky ? 0.48 : 0.42
+  // Muscular 0.49m deep-dish knobby tire (kisses y=0 at wheel center y=0.49!)
+  add(new T.CylinderGeometry(0.445, 0.445, w, 18), rubber, 0, 0, 0, 0, 0, half)
+  for (const s of [-1, 1]) add(new T.TorusGeometry(0.39, 0.088, 6, 18), rubber, s * (w / 2 - 0.06), 0, 0, 0, half)
   const lugs = chunky ? 16 : 12
-  const lugH = chunky ? 0.072 : 0.036
+  const lugH = chunky ? 0.078 : 0.048
   for (let i = 0; i < lugs; i++) {
     const a = (Math.PI * 2 * i) / lugs
-    sbox(tread, w * 0.96, lugH, chunky ? 0.105 : 0.072, 0, 0.428 * Math.cos(a), 0.428 * Math.sin(a), a)
+    sbox(tread, w * 0.96, lugH, chunky ? 0.11 : 0.08, 0, 0.448 * Math.cos(a), 0.448 * Math.sin(a), a)
   }
-  const edge = w / 2 + 0.01
-  add(new T.CylinderGeometry(0.25, 0.25, w * 0.72, 14), ink, 0.02, 0, 0, 0, 0, half)
-  add(new T.TorusGeometry(0.255, 0.032, 5, 14), alloy, edge, 0, 0, 0, half)
+  const edge = w / 2 + 0.008
+  // Recessed deep-dish dark barrel + crisp colored lip ring matching custom.accent!
+  add(new T.CylinderGeometry(0.255, 0.255, w * 0.72, 14), rimDark, 0.015, 0, 0, 0, 0, half)
+  add(new T.TorusGeometry(0.26, 0.036, 6, 16), accent, edge, 0, 0, 0, half)
   if (chunky) {
     for (let i = 0; i < 8; i++) {
       const a = (Math.PI * 2 * i) / 8
-      add(new T.CylinderGeometry(0.019, 0.019, 0.024, 5), accent, edge + 0.024, 0.255 * Math.cos(a), 0.255 * Math.sin(a), 0, 0, half)
+      add(new T.CylinderGeometry(0.019, 0.019, 0.024, 5), alloy, edge + 0.022, 0.26 * Math.cos(a), 0.26 * Math.sin(a), 0, 0, half)
     }
   }
-  const count = style === 'spoked' ? 9 : 5
-  const spokeW = style === 'spoked' ? 0.042 : chunky ? 0.112 : 0.095
+  const count = style === 'spoked' ? 8 : 5
+  const spokeW = style === 'spoked' ? 0.044 : chunky ? 0.108 : 0.092
   for (let i = 0; i < count; i++) {
     const a = (Math.PI * 2 * i) / count
-    sbox(ivory, 0.052, 0.195, spokeW, edge + 0.008, 0.145 * Math.cos(a), 0.145 * Math.sin(a), a)
+    sbox(armorLit, 0.052, 0.195, spokeW, edge - 0.015, 0.145 * Math.cos(a), 0.145 * Math.sin(a), a)
   }
-  add(new T.CylinderGeometry(0.105, 0.11, 0.088, 10), ink, edge + 0.006, 0, 0, 0, 0, half)
-  for (let i = 0; i < 5; i++) {
-    const a = (Math.PI * 2 * i) / 5
-    add(new T.CylinderGeometry(0.015, 0.015, 0.024, 5), alloy, edge + 0.048, 0.075 * Math.cos(a), 0.075 * Math.sin(a), 0, 0, half)
-  }
-  add(new T.CylinderGeometry(0.062, 0.062, 0.034, 8), accent, edge + 0.044, 0, 0, 0, 0, half)
+  add(new T.CylinderGeometry(0.105, 0.11, 0.085, 10), rimDark, edge - 0.005, 0, 0, 0, 0, half)
+  add(new T.CylinderGeometry(0.058, 0.058, 0.036, 8), accent, edge + 0.035, 0, 0, 0, 0, half)
   return finish()
 }

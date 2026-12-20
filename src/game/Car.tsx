@@ -119,9 +119,9 @@ export function CarModel({ custom, ghost = false }: { custom: Customization; gho
           <meshStandardMaterial ref={brakes} vertexColors emissive="#ff1729" />
         </mesh>
         <primitive object={aim} position={[0, 0, 10]} />
-        <spotLight ref={light} target={aim} position={[0, .95, 2.2]} color="#ffebbc" intensity={115} distance={22} angle={.47} penumbra={.75} />
+        <spotLight ref={light} target={aim} position={[0, 1.0, 2.22]} color="#ffdc94" intensity={155} distance={30} angle={.54} penumbra={.78} />
         {[-1, 1].map((side, i) =>
-          <group key={side} ref={g => { flames.current[i] = g }} position={[side * .64, .44, -2.17]} visible={false}>
+          <group key={side} ref={g => { flames.current[i] = g }} position={[side * .64, .46, -2.16]} visible={false}>
             {/* Subtle compact exhaust plumes so the 2 hero taillight ribbons lead the look. */}
             <mesh position-z={-.48} rotation-x={-Math.PI / 2}>
               <planeGeometry args={[.30, .96]} />
@@ -151,7 +151,7 @@ export function CarModel({ custom, ghost = false }: { custom: Customization; gho
       </>}
     </group>
     {corners.map(([side, end], i) =>
-      <group key={i} position={[side * 1.088, .46, end * 1.29]} ref={g => { wheels.current[i] = g }}>
+      <group key={i} position={[side * 1.13, .49, end * 1.30]} ref={g => { wheels.current[i] = g }}>
         <group>
           <mesh geometry={wheel} rotation-y={side < 0 ? Math.PI : 0} castShadow={!ghost}>
             {ghost ? <meshBasicMaterial {...ghostPaint} /> :

@@ -4,6 +4,7 @@ import * as T from 'three'
 import { car } from './carPhysics'
 import { currentUi, useStore } from '../store'
 import { Bubble, Collide, IslandCtx } from './props'
+import { revealUniforms } from './reveal'
 import { bake, brass, cedar, cream, half, ink, iron, ModelMesh, type Model } from './district/Model'
 
 export type Hat = 'cap' | 'cone' | 'top' | 'beanie' | 'crown'
@@ -138,7 +139,15 @@ export function Npc({ x, z, name, lines, color, trim = '#ffd166', hat = 'cap' }:
   useFrame(({ clock, camera }, dt) => {
     const g = root.current
     const st = useStore.getState()
-    if (!g || !skull.current || !hand.current || !jaw.current || st.mode !== 'hub' || currentUi(st).simFrozen) return
+    if (!g || !skull.current || !hand.current || !jaw.current || st.mode !== 'hub') return
+    if (revealUniforms.uRevealActive.value > 0.5) {
+      const rd = Math.hypot(wx - revealUniforms.uRevealCenter.value.x, wz - revealUniforms.uRevealCenter.value.y)
+      if (!st.started || rd > revealUniforms.uRevealRadius.value) {
+        g.visible = false
+        return
+      }
+    }
+    if (currentUi(st).simFrozen) return
     const dx = car.x - wx,
       dz = car.z - wz,
       d = Math.hypot(dx, dz, car.y - island.y)
@@ -202,7 +211,7 @@ export function Npc({ x, z, name, lines, color, trim = '#ffd166', hat = 'cap' }:
             />
           </group>
         </group>
-        {line >= 0 && talking && <Bubble p={[0, 4.15, 0]} name={name} text={lines[line]} />}
+        {line >= 0 && talking && useStore.getState().started && <Bubble p={[0, 4.15, 0]} name={name} text={lines[line]} />}
       </group>
       <Collide x={x} z={z} r={0.79} />
     </>

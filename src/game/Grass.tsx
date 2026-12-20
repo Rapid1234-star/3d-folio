@@ -5,6 +5,7 @@ import { currentUi, useStore } from '../store'
 import { car } from './carPhysics'
 import { roadClearance } from './roads'
 import { LAKE, terrainHeight } from './terrainData'
+import { revealUniforms } from './reveal'
 
 /** Crisp 3-blade crossed tapered tuft (6 tris per tuft, rich vertical gradient). */
 function bladeGeometry() {
@@ -216,7 +217,12 @@ export function Grass() {
     }
   })
 
-  return <>
+  const grassGroupRef = useRef<THREE.Group>(null)
+  useFrame(() => {
+    if (!grassGroupRef.current) return
+    grassGroupRef.current.visible = revealUniforms.uRevealActive.value < 0.5 || revealUniforms.uRevealRadius.value > 13.5
+  })
+  return <group ref={grassGroupRef}>
     {chunks.map((spots, idx) => <GrassChunk key={idx} spots={spots} material={material} />)}
-  </>
+  </group>
 }

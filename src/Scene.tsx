@@ -11,7 +11,8 @@ import { World } from './game/World'
 import { Circuit } from './game/Circuit'
 import { Car } from './game/Car'
 import { CameraRig } from './game/CameraRig'
-import { StartStage } from './game/StartStage'
+import { StartSpotlight3D } from './game/StartSpotlight3D'
+import { RevealController } from './game/reveal'
 
 const Q = {
   low: { dpr: 1, clouds: 14, shadow: 0 },
@@ -139,7 +140,8 @@ export default function Scene() {
           <Circuit />
           <Car />
         </ShadowWorld>
-        <StartStage />
+        <StartSpotlight3D />
+        <RevealController />
         <CameraRig />
         {quality === 'high' && (
           <EffectComposer multisampling={0}>

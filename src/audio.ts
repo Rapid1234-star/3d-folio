@@ -114,6 +114,11 @@ export const sfx = {
     noise(2.4, 0.3, 200)
     ;[110, 165, 220, 330, 440].forEach((f, i) => tone(f, 2.5, 'sawtooth', 0.06, i * 0.2))
   },
+  reveal() {
+    noise(1.15, 0.16, 180)
+    tone(140, 0.9, 'sine', 0.12, 0, undefined, 420)
+    tone(523, 0.75, 'triangle', 0.08, 0.12, undefined, 784)
+  },
 }
 
 // ---- adaptive music -------------------------------------------------------

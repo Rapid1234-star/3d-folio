@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { currentUi, live, useStore } from '../store'
+import { startVeil } from './StartSpotlight3D'
 import { G } from './materials'
 
 import { car } from './carPhysics'
@@ -13,15 +14,15 @@ const gray = new THREE.Color('#9aa4b8')
 
 interface Key { h: number; top: string; bottom: string; light: string; li: number; hs: string; hg: string; hi: number; fog: string }
 const KEYS: Key[] = [
-  { h: 0, top: '#151938', bottom: '#544774', light: '#bbd5ff', li: 0.75, hs: '#a1b6f6', hg: '#986d96', hi: 1.05, fog: '#524777' },
-  { h: 5.5, top: '#38346c', bottom: '#b27991', light: '#dfc8ff', li: 0.7, hs: '#b7b6f0', hg: '#946e94', hi: 1, fog: '#a57893' },
+  { h: 0, top: '#110f29', bottom: '#4d2856', light: '#c3d5ff', li: 0.85, hs: '#a9b8ff', hg: '#885d90', hi: 1.12, fog: '#3d2450' },
+  { h: 5.5, top: '#312b64', bottom: '#a96e8c', light: '#e2cbff', li: 0.8, hs: '#b9b4f2', hg: '#8d6590', hi: 1.05, fog: '#8c628a' },
   { h: 7, top: '#6f8fe0', bottom: '#ffb59a', light: '#ffd0a0', li: 1.0, hs: '#ffe0c8', hg: '#9a8a7a', hi: 0.85, fog: '#ffcdb0' },
   { h: 12, top: '#3fa9f5', bottom: '#d4f0ff', light: '#fff6e0', li: 1.5, hs: '#d8efff', hg: '#9bbf8a', hi: 1.0, fog: '#cdeaff' },
   { h: 16, top: '#519fe6', bottom: '#ffdab9', light: '#ffdaa3', li: 1.55, hs: '#deebff', hg: '#c59989', hi: 1.12, fog: '#ffe1ca' },
   { h: 18.7, top: '#7a62d0', bottom: '#ffa66e', light: '#ffa76b', li: 1.1, hs: '#ffd0b0', hg: '#8a6a7a', hi: 0.85, fog: '#ffbf9c' },
-  { h: 20.3, top: '#413572', bottom: '#ed827b', light: '#ffc4ac', li: 0.7, hs: '#d8b3e2', hg: '#996588', hi: 1, fog: '#c67892' },
-  { h: 22, top: '#1d2046', bottom: '#685282', light: '#baccff', li: 0.75, hs: '#a3b4ef', hg: '#996d92', hi: 1.05, fog: '#625382' },
-  { h: 24, top: '#151938', bottom: '#544774', light: '#bbd5ff', li: 0.75, hs: '#a1b6f6', hg: '#986d96', hi: 1.05, fog: '#524777' },
+  { h: 20.3, top: '#362768', bottom: '#c45b7c', light: '#ffc8b8', li: 0.8, hs: '#cfaae6', hg: '#8d5b86', hi: 1.06, fog: '#7f4478' },
+  { h: 22, top: '#141133', bottom: '#582c61', light: '#c8d6ff', li: 0.88, hs: '#aebcff', hg: '#8f6094', hi: 1.15, fog: '#442856' },
+  { h: 24, top: '#110f29', bottom: '#4d2856', light: '#c3d5ff', li: 0.85, hs: '#a9b8ff', hg: '#885d90', hi: 1.12, fog: '#3d2450' },
 ]
 
 const cA = new THREE.Color()
@@ -267,8 +268,8 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
 
   useLayoutEffect(() => {
     const previousFog = scene.fog
-    scene.fog = new THREE.Fog('#ffd0b0', 75, 540)
-    live.hour = 16
+    scene.fog = new THREE.Fog('#442856', 75, 540)
+    live.hour = 22
     const onKey = (e: KeyboardEvent) => {
       if (currentUi().simFrozen || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.target instanceof HTMLInputElement ||
           e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLElement && e.target.isContentEditable)) return
@@ -326,19 +327,34 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
     const elevation = 0.28 + 0.91 * Math.max(0, Math.sin(ang)) + 0.43 * night
     sunDir.set(Math.cos(ang), elevation, 0.62).normalize()
 
+    const vm = startVeil.mix
     uniforms.uTop.value.copy(smp.top)
     uniforms.uBottom.value.copy(smp.bottom)
     uniforms.uSun.value.copy(sunDir)
-    uniforms.uSunCol.value.copy(smp.light).multiplyScalar((1 - wet * 0.92) * (1 - 0.45 * night))
-    uniforms.uNight.value = night
+    uniforms.uSunCol.value.copy(smp.light).multiplyScalar((1 - wet * 0.92) * (1 - 0.45 * night) * (1 - vm))
+    uniforms.uNight.value = night * (1 - vm)
+    if (vm > 0.001 && !inCircuit) {
+      cA.set('#1b1124')
+      uniforms.uTop.value.lerp(cA, vm)
+      uniforms.uBottom.value.lerp(cA, vm)
+    }
 
     const fog = scene.fog as THREE.Fog
     fog.color.copy(smp.fog)
     fog.near = 75 - wet * 45
     fog.far = 540 - wet * 250
-    if (started) {
-      if (scene.background === null || !(scene.background as THREE.Color).isColor) scene.background = new THREE.Color()
-      ;(scene.background as THREE.Color).copy(smp.bottom)
+    if (vm > 0.001 && !inCircuit) {
+      // Exact match to StartSpotlight3D's plum twilight floor so the horizon has zero visible seam!
+      cA.set('#1b1124')
+      fog.color.lerp(cA, vm)
+      fog.near = THREE.MathUtils.lerp(fog.near, 31, vm)
+      fog.far = THREE.MathUtils.lerp(fog.far, 54, vm)
+    }
+    if (scene.background === null || !(scene.background as THREE.Color).isColor) scene.background = new THREE.Color()
+    ;(scene.background as THREE.Color).copy(smp.bottom)
+    if (vm > 0.001 && !inCircuit) {
+      cA.set('#1b1124')
+      ;(scene.background as THREE.Color).lerp(cA, vm)
     }
 
     if (sun.current) {
@@ -362,8 +378,8 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
     }
     if (stars.current) {
       stars.current.position.copy(camera.position)
-      stars.current.visible = night > 0.01
-      ;(stars.current.material as THREE.PointsMaterial).opacity = night * (1 - wet)
+      stars.current.visible = night > 0.01 && startVeil.mix < 0.25
+      ;(stars.current.material as THREE.PointsMaterial).opacity = night * (1 - wet) * (1 - startVeil.mix)
     }
     if (sea.current) {
       sea.current.position.set(camera.position.x, -62, camera.position.z)
@@ -381,7 +397,7 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
         <orthographicCamera attach="shadow-camera" args={[-extent, extent, extent, -extent, 1, 220]} />
       </directionalLight>
       {/* Last opaque draw: depth rejects sky fragments behind terrain and buildings. */}
-      <group visible={started}>
+      <group userData={{ noReveal: true }}>
         <mesh ref={dome} renderOrder={10} frustumCulled={false}>
           <sphereGeometry args={[1800, 24, 16]} />
           <shaderMaterial vertexShader={domeVert} fragmentShader={domeFrag} uniforms={uniforms} side={THREE.BackSide} depthWrite={false} fog={false} />

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore, type Quality } from '../store'
 import { SECTION_ORDER } from '../game/config'
-import { initAudio, setMuted } from '../audio'
+import { initAudio, setMuted, sfx } from '../audio'
 import { startIntroOrbit } from '../game/CameraRig'
 import { FastNav, Panel, ResetButton, SectionOverlay } from './Panels'
 import { Icon } from './Icon'
@@ -39,17 +39,18 @@ export function Loader() {
     if (!ready) return
     initAudio()
     setMuted(useStore.getState().muted)
+    sfx.reveal()
     startIntroOrbit()
     useStore.getState().start()
   }
 
   return (
     <main
-      className={`start start-screen ${ready ? 'ready' : ''}`}
+      className={`start start-screen spotlight-start ${ready ? 'ready' : ''}`}
       aria-label="Start Sky Courier"
       onClick={() => { if (ready) start() }}
     >
-      <div className="start-right">
+      <div className="spotlight-cta-wrap">
         <button
           ref={cta}
           className={`cta start-cta ${ready ? 'ready' : ''}`}

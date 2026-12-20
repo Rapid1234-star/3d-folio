@@ -41,7 +41,7 @@ export const PADS: Pad[] = [
   { id: 'race', kind: 'race', island: 'hub', x: Math.cos(Math.PI * 0.97) * 27, z: Math.sin(Math.PI * 0.97) * 27, y: 0, r: 5.5, label: 'Sky Lift' },
 ]
 
-export const SPAWN = { x: 6, y: 0, z: 23, h: Math.PI + 0.15 }
+export const SPAWN = { x: 4.4, y: 0, z: 16.8, h: -0.35 }
 
 // ----- stunt ramp + ring jump on the Skills island -----
 const sk = ISLANDS.skills
