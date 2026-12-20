@@ -67,6 +67,8 @@ interface State extends Progress {
   best: number[]
   bestLap: number | null
   started: boolean
+  revealDone: boolean
+  setRevealDone: (v: boolean) => void
   mode: 'hub' | 'circuit'
   kiosk: SectionId | null
   expanded: boolean
@@ -125,6 +127,8 @@ export const useStore = create<State>((set, get) => {
     boot: 'loading', percent: 0, benchmarkMs: 0, calibration: 0,
     software: false, contextLost: false, orientationBlocked: false, paused: false, map: false,
     started: false,
+    revealDone: false,
+    setRevealDone: (v) => set({ revealDone: v }),
     mode: 'hub',
     kiosk: null,
     expanded: false,
@@ -141,7 +145,7 @@ export const useStore = create<State>((set, get) => {
     race: { phase: 'idle', lap: 1, cp: 0, lapTimes: [], total: 0, newBest: false },
     start: () => {
       if (currentUi(get()).mode !== 'ready') return
-      set({ started: true, seenIntro: true })
+      set({ started: true, revealDone: false, seenIntro: true })
       if (loaded.notice) {
         loaded.notice = false
         get().toast(RESET_NOTICE)

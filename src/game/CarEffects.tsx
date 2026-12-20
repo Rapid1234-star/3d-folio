@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as T from 'three'
 import { car } from './carPhysics'
@@ -21,6 +21,11 @@ export function CarEffects() {
     point: new T.Vector3(), puff: new T.Object3D(),
     skid: false, timer: 0, puffIndex: 0, trackIndex: 0,
   }), [])
+
+  useLayoutEffect(() => {
+    if (dust.current) dust.current.count = 0
+    if (marks.current) marks.current.count = 0
+  }, [])
 
   useFrame((_, delta) => {
     if (!dust.current || !marks.current || currentUi().simFrozen) return

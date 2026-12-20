@@ -7,6 +7,7 @@ import { currentUi, live, useStore } from '../store'
 import { ISLANDS, type SectionId } from './config'
 import { terrainHeight } from './terrainData'
 import { queryColliders } from './surfaces'
+import { revealState } from './reveal'
 
 // Existing landmark centres in district-local space (see Islands.buildDistrict).
 const offsets: Record<SectionId, [number, number]> = {
@@ -29,20 +30,24 @@ const snap = { v: false }
 export function snapCamera() { snap.v = true }
 
 const opening = {
-  hold: false,
+  phase: 'hero' as 'hero' | 'handoff' | 'chase',
+  t: 0,
+  startPos: new THREE.Vector3(),
+  startLook: new THREE.Vector3(),
   cooldownUntil: 0,
 }
 
 export function isIntroOrbitActive() { return false }
 export function isIntroSkipCooling() { return performance.now() < opening.cooldownUntil }
-/** Option C locked: keep the EXACT opening camera angle when Start is clicked until the player drives. */
+/** Hold the exact Option A hero angle until revealDone AND the player presses W/A/S/D. */
 export function startIntroOrbit() {
-  opening.hold = true
+  opening.phase = 'hero'
+  opening.t = 0
   live.cine = false
 }
 export function skipIntroOrbit() {
-  if (!opening.hold) return
-  opening.hold = false
+  if (opening.phase === 'chase') return
+  opening.phase = 'chase'
   opening.cooldownUntil = performance.now() + 220
   live.cine = false
   window.dispatchEvent(new CustomEvent('sc-orbit-end'))
@@ -51,6 +56,9 @@ export function skipIntroOrbit() {
 const tmp = new THREE.Vector3()
 const look = new THREE.Vector3()
 const camOut = new THREE.Vector3()
+const ctrlPos = new THREE.Vector3()
+const tmpA = new THREE.Vector3()
+const tmpB = new THREE.Vector3()
 
 export function CameraRig() {
   const { camera } = useThree()
@@ -73,15 +81,23 @@ export function CameraRig() {
     const kick = car.boosting && !reduced.matches && st.quality !== 'low' && !ui.inputLocked
       ? (car.boostKind === 'stack' ? 1.5 : 1) : 0
     const preview = ui.mode === 'ready' || ui.mode === 'loader'
+    const heroActive = preview || (st.started && opening.phase === 'hero')
     if (ui.simFrozen && !preview) return
-    if (opening.hold && !preview && (controls.throttle !== 0 || controls.steer !== 0 || controls.jump || controls.turbo || Math.abs(car.speed) > 0.6)) {
-      opening.hold = false
+
+    // Transition hero -> handoff ONLY after revealDone AND first real drive input!
+    if (st.started && st.revealDone && opening.phase === 'hero' &&
+        (controls.throttle !== 0 || controls.steer !== 0 || controls.jump || controls.turbo || Math.abs(car.speed) > 0.6)) {
+      opening.phase = 'handoff'
+      opening.t = 0
+      opening.startPos.copy(pos.current)
+      opening.startLook.copy(lookAt.current)
     }
-    if (preview || opening.hold) {
-      // Low, close, dramatic rear-right 3/4 hero angle framing BOTH the sculpted 4x4 bold & large
-      // AND all 10 AAYAN DESAI letters readable behind it, with CLICK TO START on the right 'x'-grid!
-      tmp.set(7.4 + 6.6, 8.8, 19.6 + 17.8)
-      look.set(7.4, 1.35, 19.4)
+
+    if (heroActive) {
+      // Option A — closer low rear-side 3/4 (~16.5m from car at (6,23) so 4x4 fills >=25% frame height!)
+      // Car sits sculpted & bold, AAYAN DESAI reads crisp & right-side-up behind the headlight beam.
+      tmp.set(15.4, 5.8, 35.6)
+      look.set(6.6, 1.45, 19.6)
       if (!introSnapped.current) {
         introSnapped.current = true
         pos.current.copy(tmp)
@@ -90,7 +106,33 @@ export function CameraRig() {
         pos.current.lerp(tmp, 1 - Math.exp(-5 * dt))
         lookAt.current.lerp(look, 1 - Math.exp(-6 * dt))
       }
-      targetFov = 50
+      // Subtle FOV breath (46 -> 44.5 -> 46) during expanding reveal when reduced-motion is off
+      const breath = st.started && !st.revealDone && !reduced.matches
+        ? Math.sin(revealState.progress * Math.PI) * 1.5 : 0
+      targetFov = 46 - breath
+    } else if (opening.phase === 'handoff') {
+      // 1.25s curved quadratic Bezier arc lifting safely clear of letters & lanterns into chase camera
+      const hs = Math.sin(car.h), hc = Math.cos(car.h)
+      const sp = Math.hypot(car.vx, car.vz)
+      const portrait = THREE.MathUtils.smoothstep(1 - cam.aspect, 0, .62)
+      const dist = 10 + portrait * 6 + Math.min(sp, 52) * 0.085 + kick
+      const hgt = 4.6 + portrait * 3
+      tmp.set(car.x - hs * dist, car.y + hgt, car.z - hc * dist)
+      look.set(car.x + hs * 6, car.y + 1.6, car.z + hc * 6)
+
+      const dur = reduced.matches ? 0.25 : 1.25
+      opening.t = Math.min(1, opening.t + dt / dur)
+      const e = opening.t < 0.5 ? 2 * opening.t * opening.t : 1 - Math.pow(-2 * opening.t + 2, 2) / 2
+      ctrlPos.lerpVectors(opening.startPos, tmp, 0.5)
+      ctrlPos.y += 3.2
+      ctrlPos.x += 2.8
+      tmpA.lerpVectors(opening.startPos, ctrlPos, e)
+      tmpB.lerpVectors(ctrlPos, tmp, e)
+      pos.current.lerpVectors(tmpA, tmpB, e)
+      lookAt.current.lerpVectors(opening.startLook, look, e)
+      ang.current = car.h
+      targetFov = THREE.MathUtils.lerp(46, 62 + portrait * 15, e)
+      if (opening.t >= 1) opening.phase = 'chase'
     } else if (ui.cameraScripted) {
       pos.current.lerp(cine.pos, 1 - Math.exp(-cine.k * dt))
       lookAt.current.lerp(cine.look, 1 - Math.exp(-cine.k * 1.4 * dt))
@@ -126,7 +168,7 @@ export function CameraRig() {
 
     camOut.copy(pos.current)
     // Hub camera occlusion & terrain-floor clamp (smoothly damped to eliminate discrete collider snaps!).
-    if (!preview && !opening.hold && !ui.cameraScripted && st.mode === 'hub') {
+    if (!heroActive && opening.phase === 'chase' && !ui.cameraScripted && st.mode === 'hub') {
       const ox = car.x, oz = car.z
       const dx = camOut.x - ox, dz = camOut.z - oz
       let targetSafe = 1
@@ -151,7 +193,7 @@ export function CameraRig() {
     }
     camera.position.copy(camOut)
     // Gentle weighted suspension dip on landing instead of harsh high-frequency buzz
-    if (car.landKick > 0.04 && st.started && !reduced.matches && !opening.hold) {
+    if (car.landKick > 0.04 && st.started && !reduced.matches && !heroActive) {
       camera.position.y -= car.landKick * 0.14
     }
     camera.lookAt(lookAt.current)

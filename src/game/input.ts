@@ -13,6 +13,8 @@ export interface Controls {
 
 export const controls: Controls = { throttle: 0, steer: 0, jump: false, turbo: false }
 export const pressed = { reset: false, jump: false }
+/** Frozen during the expanding start reveal so Enter/Space/drive keys never leak into physics. */
+export const inputGate = { frozen: false }
 let padReset = false
 
 let installed = false
@@ -37,6 +39,15 @@ export function installInput() {
 const dead = (v: number) => (Math.abs(v) < 0.15 ? 0 : v)
 
 export function readInput(): Controls {
+  if (inputGate.frozen) {
+    pressed.jump = false
+    pressed.reset = false
+    controls.throttle = 0
+    controls.steer = 0
+    controls.jump = false
+    controls.turbo = false
+    return controls
+  }
   let throttle = 0
   let steer = 0
   if (keys.has('KeyW') || keys.has('ArrowUp')) throttle += 1

@@ -131,6 +131,11 @@ function plaza(m: Model, open: boolean, obstacle: (x: number, z: number, r: numb
     })
     obstacle(x, z, 0.52)
   })
+  // Permanent warm-amber hub lanterns flanking AAYAN DESAI (verified clear of hub-loop & inside r=11.95 start circle, emissive only).
+  for (const [lx, lz] of [[-3.2, 11.2], [8.2, 8.6]] as const) {
+    m.at([lx, 0, lz], 0, () => lamp(m, 3.6, '#ffbb5c'))
+    obstacle(lx, lz, 0.55)
+  }
 }
 
 /** Positions are authored facing the approach road (+Z). Keep both stunt runways open. */

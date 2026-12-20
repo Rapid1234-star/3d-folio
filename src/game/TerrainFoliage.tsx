@@ -7,6 +7,7 @@ import { addCollider, removeCollider } from './surfaces'
 import { LAKE, terrainHeight } from './terrainData'
 import { G } from './materials'
 import { project, ROADS } from './roads'
+import { revealUniforms } from './reveal'
 
 type Clearance = (x: number, z: number) => number
 type Instance = { matrix: THREE.Matrix4; color: THREE.Color }
@@ -149,15 +150,20 @@ function Batch({ items, geometry, wind = 0, fraction = 1, shadow = false }: {
 export function Meadow({ roadEdge }: { roadEdge: Clearance }) {
   const m = useMemo(() => scatter(roadEdge), [roadEdge])
   const quality = useStore(s => s.quality)
+  const gRef = useRef<THREE.Group>(null)
   const fraction = quality === 'low' ? .28 : quality === 'medium' ? .65 : 1
   useEffect(() => {
     const trees = m.obstacles.map(o => addCollider(o.x, o.z, o.r))
     return () => trees.forEach(removeCollider)
   }, [m])
-  return <>
+  useFrame(() => {
+    if (!gRef.current) return
+    gRef.current.visible = revealUniforms.uRevealActive.value < 0.5 || revealUniforms.uRevealRadius.value > 15.0
+  })
+  return <group ref={gRef}>
     <Batch items={m.trunks} geometry={bark} shadow={quality !== 'low'} />
     <Batch items={m.leaves} geometry={quality === 'high' ? G.ico1 : G.ico} wind={.14} shadow={quality !== 'low'} />
     <Batch items={m.stones} geometry={G.ico} fraction={1} shadow={quality !== 'low'} />
     <Batch items={m.petals} geometry={G.ico} wind={.17} fraction={fraction} />
-  </>
+  </group>
 }

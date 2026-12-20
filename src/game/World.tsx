@@ -435,9 +435,9 @@ function PadMesh({ pad }: { pad: Pad }) {
       ring.current.scale.set(r, r, 1)
     }
   })
-  const started = useStore(s => s.started)
+  const revealDone = useStore(s => s.revealDone)
   return (
-    <group position={[pad.x, pad.y + 0.12, pad.z]} visible={started || (pad.kind !== 'garage' && pad.kind !== 'race')}>
+    <group position={[pad.x, pad.y + 0.12, pad.z]} visible={revealDone || (pad.kind !== 'garage' && pad.kind !== 'race')}>
       {!done && <mesh geometry={G.cyl12} material={glow(color, 0.55, 0.35)} scale={[pad.r, 0.05, pad.r]} />}
       {done && <group ref={stamp}>
         <group rotation-x={-Math.PI / 2} position={[pad.r * .63, .16, pad.r * .2]}>
@@ -452,9 +452,9 @@ function PadMesh({ pad }: { pad: Pad }) {
       <mesh ref={ring} material={glow(color, 1.24)} rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[1, .037, 6, 44]} />
       </mesh>
-      {started && pad.kind === 'section' && !reading && <Label p={[0, 5, 0]} text={done ? `✓ ${pad.label}` : pad.label} sub={done ? 'Open again' : 'Stay 2s to deliver'} c={color} />}
-      {started && pad.kind === 'race' && <Label p={[0, 20, 0]} width={8} text={pad.label} sub={ready ? 'Skyline Circuit' : 'Light all districts'} c={color} />}
-      {started && pad.kind === 'garage' && <Label p={[0, 5, 0]} text={pad.label} sub="Customise car" c={color} />}
+      {revealDone && pad.kind === 'section' && !reading && <Label p={[0, 5, 0]} text={done ? `✓ ${pad.label}` : pad.label} sub={done ? 'Open again' : 'Stay 2s to deliver'} c={color} />}
+      {revealDone && pad.kind === 'race' && <Label p={[0, 20, 0]} width={8} text={pad.label} sub={ready ? 'Skyline Circuit' : 'Light all districts'} c={color} />}
+      {revealDone && pad.kind === 'garage' && <Label p={[0, 5, 0]} text={pad.label} sub="Customise car" c={color} />}
     </group>
   )
 }

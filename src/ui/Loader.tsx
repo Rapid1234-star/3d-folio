@@ -25,18 +25,19 @@ function Graphics() {
   </label>
 }
 
-export function Loader() {
+export function Loader({ exiting = false }: { exiting?: boolean }) {
   const boot = useStore(s => s.boot)
   const percent = useStore(s => s.percent)
   const muted = useStore(s => s.muted)
+  const quality = useStore(s => s.quality)
   const lit = useStore(s => SECTION_ORDER.filter(id => s.visited.includes(id)).length)
   const ready = boot === 'ready'
   const cta = useRef<HTMLButtonElement>(null)
   const touch = isTouchDevice()
-  useEffect(() => { if (ready) cta.current?.focus({ preventScroll: true }) }, [ready])
+  useEffect(() => { if (ready && !exiting) cta.current?.focus({ preventScroll: true }) }, [ready, exiting])
 
   function start() {
-    if (!ready) return
+    if (!ready || exiting) return
     initAudio()
     setMuted(useStore.getState().muted)
     sfx.reveal()
@@ -46,49 +47,38 @@ export function Loader() {
 
   return (
     <main
-      className={`start start-screen spotlight-start ${ready ? 'ready' : ''}`}
+      className={`start start-screen spotlight-start ${ready ? 'ready' : ''} ${exiting ? 'exiting' : ''} ${quality === 'low' ? 'no-blur' : ''}`}
       aria-label="Start Sky Courier"
       onClick={() => { if (ready) start() }}
     >
       <div className="spotlight-cta-wrap">
+        <span className="start-kicker" aria-hidden="true">SKY COURIER</span>
         <button
           ref={cta}
           className={`cta start-cta ${ready ? 'ready' : ''}`}
-          disabled={!ready}
+          disabled={!ready || exiting}
           onClick={(e) => { e.stopPropagation(); start() }}
           aria-label={ready ? `Start Sky Courier${lit ? `, ${lit} of ${SECTION_ORDER.length} lit` : ''}` : `Loading valley ${percent} percent`}
         >
           {ready ? (
-            <span className="chalk-text">{touch ? 'TAP TO' : 'CLICK TO'}<br />START</span>
+            <span className="start-btn-inner">
+              <span>{touch ? 'TAP TO START' : 'START'}</span>
+              <svg className="start-btn-arrow" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
           ) : (
             <span className="start-loading-label" role="status" aria-live="polite">
-              LOADING<br />{percent}%
+              LOADING {percent}%
             </span>
           )}
         </button>
-
-        {ready && lit > 0 && (
-          <span className="start-progress-pill" aria-hidden="true">
-            {lit}/{SECTION_ORDER.length} LIT
-          </span>
-        )}
 
         {!ready && (
           <div className="milestone" aria-hidden="true">
             <progress max={100} value={percent} />
           </div>
         )}
-
-        <svg className="start-arrow" viewBox="0 0 80 34" aria-hidden="true">
-          <path
-            d="M72 7 Q40 2 8 23 M8 23 L22 25 M8 23 L14 11"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
 
         <button
           className="start-sound"
@@ -100,9 +90,16 @@ export function Loader() {
       </div>
 
       <div className="start-corners" onClick={(e) => e.stopPropagation()}>
-        <button className="corner-link" disabled={!ready} onClick={() => useStore.getState().setFastNav(true)}>
-          Browse without driving
-        </button>
+        <div className="corner-left-group">
+          <button className="corner-link" disabled={!ready} onClick={() => useStore.getState().setFastNav(true)}>
+            Browse without driving
+          </button>
+          {ready && lit > 0 && (
+            <span className="corner-progress-chip" aria-label={`${lit} of ${SECTION_ORDER.length} districts lit`}>
+              {lit}/{SECTION_ORDER.length} LIT
+            </span>
+          )}
+        </div>
         <div className="corner-gfx"><Graphics /></div>
       </div>
     </main>

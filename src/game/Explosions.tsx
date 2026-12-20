@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as T from 'three'
 import { currentUi } from '../store'
@@ -80,6 +80,25 @@ export function Explosions() {
   const smokeRef = useRef<T.InstancedMesh>(null)
   const sparkRef = useRef<T.InstancedMesh>(null)
   const ringRef = useRef<T.InstancedMesh>(null)
+
+  // Park all inactive explosion instances far underground on mount so no default identity mesh sits at (0,0,0).
+  useLayoutEffect(() => {
+    dummy.position.set(0, -999, 0)
+    dummy.rotation.set(0, 0, 0)
+    dummy.scale.setScalar(0)
+    dummy.updateMatrix()
+    for (const [ref, max] of [
+      [shardRef, MAX_SHARDS],
+      [smokeRef, MAX_SMOKE],
+      [sparkRef, MAX_SPARKS],
+      [ringRef, MAX_RINGS],
+    ] as const) {
+      const m = ref.current
+      if (!m) continue
+      for (let i = 0; i < max; i++) m.setMatrixAt(i, dummy.matrix)
+      m.instanceMatrix.needsUpdate = true
+    }
+  }, [])
 
   useFrame((_, rawDt) => {
     if (currentUi().simFrozen) return

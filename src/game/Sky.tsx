@@ -334,8 +334,10 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
     uniforms.uSunCol.value.copy(smp.light).multiplyScalar((1 - wet * 0.92) * (1 - 0.45 * night) * (1 - vm))
     uniforms.uNight.value = night * (1 - vm)
     if (vm > 0.001 && !inCircuit) {
-      cA.set('#1b1124')
+      // Deliberate vertical twilight horizon gradient (deep indigo zenith -> plum mid -> dusty-plum horizon band)
+      cA.set('#120b1c')
       uniforms.uTop.value.lerp(cA, vm)
+      cA.set('#2b193b')
       uniforms.uBottom.value.lerp(cA, vm)
     }
 
@@ -344,16 +346,15 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
     fog.near = 75 - wet * 45
     fog.far = 540 - wet * 250
     if (vm > 0.001 && !inCircuit) {
-      // Exact match to StartSpotlight3D's plum twilight floor so the horizon has zero visible seam!
-      cA.set('#1b1124')
+      cA.set('#1d1229')
       fog.color.lerp(cA, vm)
       fog.near = THREE.MathUtils.lerp(fog.near, 31, vm)
-      fog.far = THREE.MathUtils.lerp(fog.far, 54, vm)
+      fog.far = THREE.MathUtils.lerp(fog.far, 58, vm)
     }
     if (scene.background === null || !(scene.background as THREE.Color).isColor) scene.background = new THREE.Color()
     ;(scene.background as THREE.Color).copy(smp.bottom)
     if (vm > 0.001 && !inCircuit) {
-      cA.set('#1b1124')
+      cA.set('#1d1229')
       ;(scene.background as THREE.Color).lerp(cA, vm)
     }
 

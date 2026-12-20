@@ -5,7 +5,8 @@ import { HUD } from './ui/HUD'
 import { ValleyMap } from './ui/Minimap'
 import { Achievements, FastNav, Garage, MonumentModal, RaceResults, SectionOverlay } from './ui/Panels'
 import { placeCar } from './game/carPhysics'
-import { isIntroOrbitActive, isIntroSkipCooling, skipIntroOrbit, snapCamera } from './game/CameraRig'
+import { isIntroSkipCooling, snapCamera } from './game/CameraRig'
+import { isRevealExpanding, isRevealSkipCooling, skipReveal } from './game/reveal'
 import { skipPowerUpCutscene } from './game/World'
 import { PADS } from './game/worldData'
 import type { SectionId } from './game/config'
@@ -56,8 +57,9 @@ function PerfOverlay() {
 export default function App() {
   const ui = useStore(s => currentUi(s))
   const started = useStore(s => s.started)
+  const revealDone = useStore(s => s.revealDone)
   const muted = useStore(s => s.muted)
-  const [orbiting, setOrbiting] = useState(false)
+  const [exitingLoader, setExitingLoader] = useState(false)
   const [powerCut, setPowerCut] = useState(false)
   useEffect(() => {
     const id = setInterval(() => setPowerCut(live.powerUpActive), 120)
@@ -65,20 +67,20 @@ export default function App() {
   }, [])
   useEffect(() => {
     if (!started) return
-    setOrbiting(isIntroOrbitActive())
-    const onEnd = () => setOrbiting(false)
-    window.addEventListener('sc-orbit-end', onEnd)
-    return () => { window.removeEventListener('sc-orbit-end', onEnd) }
+    setExitingLoader(true)
+    const t = setTimeout(() => setExitingLoader(false), 260)
+    return () => clearTimeout(t)
   }, [started])
   useEffect(() => setMuted(muted || ui.simFrozen), [muted, ui.simFrozen])
   useEffect(() => {
     let skipCoolUntil = 0
     function keys(e: KeyboardEvent) {
-      if (isIntroOrbitActive()) {
+      if (isRevealExpanding()) {
         if (e.key === 'Escape' || e.code === 'Space' || e.key === 'Enter') {
           e.preventDefault()
           e.stopPropagation()
-          skipIntroOrbit()
+          skipCoolUntil = performance.now() + 260
+          skipReveal()
         }
         return
       }
@@ -91,7 +93,7 @@ export default function App() {
         }
         return
       }
-      if ((isIntroSkipCooling() || performance.now() < skipCoolUntil) && (e.key === 'Escape' || e.code === 'Space' || e.key === 'Enter')) {
+      if ((isRevealSkipCooling() || isIntroSkipCooling() || performance.now() < skipCoolUntil) && (e.key === 'Escape' || e.code === 'Space' || e.key === 'Enter')) {
         e.preventDefault()
         e.stopPropagation()
         return
@@ -126,21 +128,23 @@ export default function App() {
   if (ui.mode === 'fallback') return <Failure />
   const lost = ui.mode === 'context-lost'
   const blocked = lost || ui.mode === 'rotate'
-  return <>
+    const revealing = started && !revealDone
+    return <>
     <div className={`valley ${started ? 'entered' : ''}`} style={{ visibility: lost ? 'hidden' : undefined }}>
       <Boundary><Suspense fallback={null}><Scene /></Suspense></Boundary>
     </div>
-    {(orbiting || powerCut) && (
+    {(revealing || powerCut) && (
       <button
         className="orbit-skip"
-        onClick={(e) => { e.stopPropagation(); if (powerCut) skipPowerUpCutscene(); else skipIntroOrbit() }}
-        aria-label={powerCut ? 'Skip power-up cutscene' : 'Skip intro camera'}
+        onClick={(e) => { e.stopPropagation(); if (powerCut) skipPowerUpCutscene(); else skipReveal() }}
+        aria-label={powerCut ? 'Skip power-up cutscene' : 'Skip reveal animation'}
       >
         Skip
       </button>
     )}
-    <div inert={blocked} className={started ? 'hud-reveal' : undefined}>
-      {started ? <><HUD /><Kiosk /><TouchControls /></> : <Loader />}
+    <div inert={blocked}>
+      {(!started || exitingLoader) && <Loader exiting={started} />}
+      {started && revealDone && <div className="hud-reveal"><HUD /><Kiosk /><TouchControls /></div>}
     </div>
     {lost ? <Failure lost /> : blocked ? <Rotate /> : ui.mode === 'map' ? <ValleyMap onTravel={(id: SectionId) => {
       const pad = PADS.find((p) => p.section === id)
