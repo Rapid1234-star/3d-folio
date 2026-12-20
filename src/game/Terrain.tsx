@@ -6,7 +6,7 @@ import { Meadow } from './TerrainFoliage'
 import { Grass } from './Grass'
 import { onLake, placeBeside, roadClearance, roadPaintEdge, ROADS } from './roads'
 import { ALL_ISLANDS } from './config'
-import { currentUi, live } from '../store'
+import { currentUi, live, useStore } from '../store'
 
 /** Fast zero-allocation 1024×1024 road/plaza SDF texture with per-road AABB culling (~0.78m/texel). */
 function buildRoadSdfTexture() {
@@ -35,7 +35,8 @@ function buildRoadSdfTexture() {
       })
     }
   }
-  const plazas = ALL_ISLANDS.map((t) => ({ x: t.x, z: t.z, r: t.id === 'hub' ? 24 : 15 }))
+  // Visual paving radius widened slightly on hub (31.5m, zero collider changes) so the start circle sits fully on Dawn Plaza.
+  const plazas = ALL_ISLANDS.map((t) => ({ x: t.x, z: t.z, r: t.id === 'hub' ? 31.5 : 15 }))
   const segCount = segs.length
   const plazaCount = plazas.length
 
@@ -246,25 +247,37 @@ export function Terrain() {
   const sdfTex = useMemo(buildRoadSdfTexture, [])
   const wetUniform = useMemo(() => ({ value: 0 }), [])
   const timeUniform = useMemo(() => ({ value: 0 }), [])
+  const nightUniform = useMemo(() => ({ value: 1 }), [])
+  const accentUniform = useMemo(() => ({ value: new THREE.Color('#26d4d6') }), [])
   useEffect(() => () => sdfTex.dispose(), [sdfTex])
   useFrame(({ clock }) => {
-    wetUniform.value = live.weather
+    const st = useStore.getState()
+    const inCircuit = st.mode === 'circuit'
+    const effHour = inCircuit
+      ? (live.activeCircuitCondition === 'midnight' ? 22.25 : live.activeCircuitCondition === 'sunset' ? 18.35 : 14.5)
+      : live.hour
+    const night = 1 - smooth(5, 7, effHour) + smooth(19, 21, effHour)
+    wetUniform.value = inCircuit ? 0 : live.weather
     timeUniform.value = clock.elapsedTime
+    nightUniform.value = night
+    accentUniform.value.set(st.custom.accent)
   })
 
   const material = useMemo(() => {
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.0 })
-    m.customProgramCacheKey = () => 'valley-sdf-road-v2'
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.0 })
+    m.customProgramCacheKey = () => 'valley-sdf-road-v3'
     m.onBeforeCompile = (shader: Shader) => {
       shader.uniforms.uSdf = { value: sdfTex }
       shader.uniforms.uEdge = { value: EDGE }
       shader.uniforms.uWet = wetUniform
       shader.uniforms.uTime = timeUniform
+      shader.uniforms.uNight = nightUniform
+      shader.uniforms.uAccent = accentUniform
       shader.vertexShader = `varying vec2 vWorldXZ;\n` + shader.vertexShader.replace(
         '#include <begin_vertex>',
         '#include <begin_vertex>\nvWorldXZ = position.xz;',
       )
-      shader.fragmentShader = `uniform sampler2D uSdf; uniform float uEdge; uniform float uWet; uniform float uTime; varying vec2 vWorldXZ;\n`
+      shader.fragmentShader = `uniform sampler2D uSdf; uniform float uEdge; uniform float uWet; uniform float uTime; uniform float uNight; uniform vec3 uAccent; varying vec2 vWorldXZ;\n`
         + shader.fragmentShader.replace('#include <color_fragment>', `
           #include <color_fragment>
           vec2 sUv = clamp((vWorldXZ + uEdge) / (2.0 * uEdge), 0.0, 1.0);
@@ -272,25 +285,67 @@ export function Terrain() {
           float dRoad = sdf.x;
           float dPlaza = sdf.y;
           vec2 q = vWorldXZ;
-          // Smooth organic two-angle variation (no diagonal checkerboard banding).
           float n1 = sin(q.x * 0.37 + q.y * 0.19) * cos(q.y * 0.31 - q.x * 0.23);
           float n2 = sin(q.x * 1.13 - q.y * 0.87 + n1 * 1.4);
-          float soft = dRoad + 0.09 * n2;
+          float soft = dRoad + 0.08 * n2;
 
-          // Warm cobblestone/terracotta road and sandy sunlit plaza paving.
-          vec3 clay = mix(vec3(0.76, 0.49, 0.30), vec3(0.95, 0.76, 0.52), smoothstep(-0.85, 0.35, soft));
-          clay *= 0.96 + 0.03 * n1 + 0.015 * n2;
-          // Subtle warm curb line right near road edge.
-          clay *= 1.0 - 0.09 * (1.0 - smoothstep(0.12, 0.6, abs(soft + 1.1)));
+          // Unified permanent road palette: sleek slate-plum by night, sunlit slate-sandstone by day.
+          vec3 roadDay = mix(vec3(0.42, 0.38, 0.48), vec3(0.60, 0.53, 0.63), smoothstep(-0.9, 0.4, soft));
+          vec3 roadNight = mix(vec3(0.085, 0.058, 0.125), vec3(0.135, 0.095, 0.195), smoothstep(-0.9, 0.4, soft));
+          vec3 roadCol = mix(roadDay, roadNight, uNight);
+          roadCol *= 0.96 + 0.03 * n1 + 0.015 * n2;
+          // Crisp warm brass/peach curb line right along every road edge.
+          float curbBand = 1.0 - smoothstep(0.08, 0.48, abs(soft + 0.55));
+          vec3 curbCol = mix(vec3(0.84, 0.64, 0.46), vec3(0.46, 0.30, 0.36), uNight);
+          roadCol = mix(roadCol, curbCol, curbBand * 0.65);
 
-          // Subtle flagstone tile pattern inside plazas.
-          float tileX = abs(fract(q.x * 0.25) - 0.5);
-          float tileZ = abs(fract(q.y * 0.25) - 0.5);
-          float grout = 1.0 - 0.07 * (smoothstep(0.43, 0.48, tileX) + smoothstep(0.43, 0.48, tileZ));
-          vec3 stone = mix(vec3(0.94, 0.79, 0.58), vec3(0.84, 0.66, 0.46), smoothstep(-10.0, 0.0, dPlaza)) * grout;
+          // Beveled architectural flagstones across Dawn Plaza & every district plaza.
+          float tileSize = 1.85;
+          vec2 tf = fract(q / tileSize);
+          vec2 tid = floor(q / tileSize);
+          float tEdge = min(min(tf.x, 1.0 - tf.x), min(tf.y, 1.0 - tf.y));
+          float bevel = smoothstep(0.0, 0.075, tEdge);
+          float grout = 1.0 - smoothstep(0.015, 0.045, tEdge);
+          float tv = fract(sin(dot(tid, vec2(12.9898, 78.233))) * 43758.5453);
+          vec3 plazaDay = mix(vec3(0.60, 0.54, 0.65), vec3(0.76, 0.68, 0.72), tv * 0.55 + 0.45 * bevel);
+          plazaDay = mix(plazaDay, vec3(0.36, 0.31, 0.42), grout * 0.62);
+          vec3 plazaNight = mix(vec3(0.068, 0.046, 0.105), vec3(0.112, 0.078, 0.165), tv * 0.65 + 0.35 * bevel);
+          plazaNight = mix(plazaNight, vec3(0.025, 0.015, 0.042), grout * 0.85);
+          vec3 stone = mix(plazaDay, plazaNight, uNight);
+
+          // Soft plaza border bevel right around plaza perimeter.
+          float pRim = 1.0 - smoothstep(0.05, 0.55, abs(dPlaza + 0.35));
+          stone = mix(stone, curbCol, pRim * 0.52);
+
+          // Permanent Dawn Plaza compass markings & starting chevrons anchored around (4.8, 18.8) — ZERO fake overlay!
           float plazaMask = 1.0 - smoothstep(-0.4, 0.5, dPlaza);
-          vec3 paved = mix(clay, stone, plazaMask * 0.85);
+          float hubMask = (1.0 - smoothstep(30.2, 31.4, length(q))) * plazaMask;
+          if (hubMask > 0.001) {
+            vec2 cd = q - vec2(4.8, 18.8);
+            float cDist = length(cd);
+            float cRing1 = exp(-pow((cDist - 8.15) / 0.05, 2.0)) * 0.42;
+            float cRing2 = exp(-pow((cDist - 10.65) / 0.04, 2.0)) * 0.28;
+            float cAng = atan(cd.y, cd.x);
+            float tBand = smoothstep(10.30, 10.34, cDist) * (1.0 - smoothstep(10.62, 10.66, cDist));
+            float ticks = tBand * smoothstep(0.92, 0.985, cos(cAng * 36.0)) * 0.28;
+            vec3 markCol = mix(vec3(0.42, 0.34, 0.52), vec3(0.38, 0.30, 0.62), uNight);
+            stone += markCol * (cRing1 + cRing2 + ticks) * hubMask * mix(0.35, 1.0, uNight);
 
+            // Subtle starting-grid chevrons pointing forward from spawn toward AAYAN DESAI
+            vec2 cp = q - vec2(6.0, 23.0);
+            float chevBand = step(abs(cp.x + 0.3), 1.35) * step(-9.2, cp.y) * step(cp.y, -2.5);
+            float chZ = mod(cp.y + abs(cp.x + 0.3) * 0.62, 2.1);
+            float chev = (1.0 - smoothstep(0.08, 0.20, abs(chZ - 1.05))) * chevBand * smoothstep(-9.2, -5.5, cp.y) * 0.22;
+            stone += uAccent * chev * hubMask * mix(0.25, 0.65, uNight);
+
+            // Subtle permanent warm lantern pools beneath the two Dawn Plaza lanterns (-3.2, 11.2) & (8.2, 8.6)
+            float ld1 = dot(q - vec2(-3.2, 11.2), q - vec2(-3.2, 11.2));
+            float ld2 = dot(q - vec2(8.2, 8.6), q - vec2(8.2, 8.6));
+            float lPool = (exp(-ld1 / 12.0) + exp(-ld2 / 12.0)) * 0.26 + (exp(-ld1 / 28.0) + exp(-ld2 / 28.0)) * 0.14;
+            stone += vec3(0.95, 0.56, 0.18) * lPool * hubMask * uNight;
+          }
+
+          vec3 paved = mix(roadCol, stone, plazaMask * 0.92);
           float roadMask = 1.0 - smoothstep(-0.34, 0.44, soft);
           // Wet-road darkening & puddles during rain.
           float puddle = smoothstep(0.35, 0.75, sin(q.x * 0.18 + q.y * 0.13) * cos(q.y * 0.22 - q.x * 0.11)) * uWet;
@@ -304,7 +359,7 @@ export function Terrain() {
         `)
     }
     return m
-  }, [sdfTex, wetUniform, timeUniform])
+  }, [sdfTex, wetUniform, timeUniform, nightUniform, accentUniform])
 
   return <>
     {tiles.map((g) => <mesh key={g.uuid} geometry={g} material={material} userData={{ receiveOnly: true }} receiveShadow />)}

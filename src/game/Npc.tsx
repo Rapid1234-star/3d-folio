@@ -132,6 +132,7 @@ export function Npc({ x, z, name, lines, color, trim = '#ffd166', hat = 'cap' }:
     entered = useRef(0)
   const [line, setLine] = useState(-1)
   const [talking, setTalking] = useState(false)
+  const revealDone = useStore((s) => s.revealDone)
   const wx = island.x + x,
     wz = island.z + z
   const ambient = lines.length === 0
@@ -139,16 +140,27 @@ export function Npc({ x, z, name, lines, color, trim = '#ffd166', hat = 'cap' }:
     const g = root.current
     const st = useStore.getState()
     if (!g || !skull.current || !hand.current || !jaw.current || st.mode !== 'hub') return
-    // Gate Juno and all NPCs strictly on reactive revealDone (Juno sits at 11.24m < 11.95m start radius).
-    if (!st.revealDone) {
-      g.visible = false
+    // Keep NPCs visible inside the reveal circle (GPU revealDiscard clips NPCs outside the ring seamlessly!).
+    const frozen = !st.revealDone || currentUi(st).simFrozen
+    const t = clock.elapsedTime
+    const idle = Math.sin(2.25 * t + seed)
+    g.visible =
+      (camera.position.x - wx) ** 2 + (camera.position.z - wz) ** 2 + (camera.position.y - island.y) ** 2 <
+      (ambient ? 48 : 68) ** 2
+    if (!g.visible) return
+    if (frozen) {
+      // Gentle living idle inside the start circle before gameplay begins (no greeting bubble/wave yet).
+      g.rotation.y = Math.atan2(car.x - wx, car.z - wz) * 0.4 + Math.atan2(-x, -z) * 0.6
+      skull.current.rotation.z = idle * 0.04
+      skull.current.position.y = 2.448 + idle * 0.025
+      hand.current.rotation.z = 0.11 + 0.05 * idle
+      hand.current.rotation.x = -0.22 + 0.07 * idle
+      jaw.current.scale.y = 0.021
       return
     }
-    if (currentUi(st).simFrozen) return
     const dx = car.x - wx,
       dz = car.z - wz,
       d = Math.hypot(dx, dz, car.y - island.y)
-    const t = clock.elapsedTime
     const near = d < (greeting.current ? 16 : 13)
     const compact = window.innerHeight <= 520
     if (near !== greeting.current) {
@@ -164,11 +176,6 @@ export function Npc({ x, z, name, lines, color, trim = '#ffd166', hat = 'cap' }:
       const age = t - entered.current
       if (age >= 4.25) setTalking(false)
     }
-    g.visible =
-      (camera.position.x - wx) ** 2 + (camera.position.z - wz) ** 2 + (camera.position.y - island.y) ** 2 <
-      (ambient ? 48 : 68) ** 2
-    if (!g.visible) return
-    const idle = Math.sin(2.25 * t + seed)
     const angle = d < 29 ? Math.atan2(dx, dz) : Math.atan2(-x, -z) + idle * 0.27
     const delta = wrapAngle(angle - g.rotation.y)
     g.rotation.y += delta * (1 - Math.exp(-dt * 3.25))
@@ -208,7 +215,7 @@ export function Npc({ x, z, name, lines, color, trim = '#ffd166', hat = 'cap' }:
             />
           </group>
         </group>
-        {line >= 0 && talking && useStore.getState().revealDone && <Bubble p={[0, 4.15, 0]} name={name} text={lines[line]} />}
+        {line >= 0 && talking && revealDone && <Bubble p={[0, 4.15, 0]} name={name} text={lines[line]} />}
       </group>
       <Collide x={x} z={z} r={0.79} />
     </>

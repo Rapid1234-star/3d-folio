@@ -84,9 +84,9 @@ export function CameraRig() {
     const heroActive = preview || (st.started && opening.phase === 'hero')
     if (ui.simFrozen && !preview) return
 
-    // Transition hero -> handoff ONLY after revealDone AND first real drive input!
+    // Transition hero -> handoff ONLY after revealDone AND first real drive/steer/motion input!
     if (st.started && st.revealDone && opening.phase === 'hero' &&
-        (controls.throttle !== 0 || controls.steer !== 0 || controls.jump || controls.turbo || Math.abs(car.speed) > 0.6)) {
+        (controls.throttle !== 0 || controls.steer !== 0 || Math.abs(car.speed) > 0.6)) {
       opening.phase = 'handoff'
       opening.t = 0
       opening.startPos.copy(pos.current)

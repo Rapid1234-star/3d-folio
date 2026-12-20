@@ -437,7 +437,7 @@ function PadMesh({ pad }: { pad: Pad }) {
   })
   const revealDone = useStore(s => s.revealDone)
   return (
-    <group position={[pad.x, pad.y + 0.12, pad.z]} visible={revealDone || (pad.kind !== 'garage' && pad.kind !== 'race')}>
+    <group position={[pad.x, pad.y + 0.12, pad.z]}>
       {!done && <mesh geometry={G.cyl12} material={glow(color, 0.55, 0.35)} scale={[pad.r, 0.05, pad.r]} />}
       {done && <group ref={stamp}>
         <group rotation-x={-Math.PI / 2} position={[pad.r * .63, .16, pad.r * .2]}>

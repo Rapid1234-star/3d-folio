@@ -7,7 +7,6 @@ import { addCollider, removeCollider } from './surfaces'
 import { LAKE, terrainHeight } from './terrainData'
 import { G } from './materials'
 import { project, ROADS } from './roads'
-import { revealUniforms } from './reveal'
 
 type Clearance = (x: number, z: number) => number
 type Instance = { matrix: THREE.Matrix4; color: THREE.Color }
@@ -131,36 +130,38 @@ function Batch({ items, geometry, wind = 0, fraction = 1, shadow = false }: {
     if (m.instanceColor) m.instanceColor.needsUpdate = true
     m.computeBoundingSphere()
   }, [items, geometry, fraction])
-  return <instancedMesh ref={mesh} args={[geometry, undefined, items.length]} count={Math.floor(items.length * fraction)} userData={{receiveOnly: !shadow}} castShadow={shadow} receiveShadow>
-    <meshStandardMaterial roughness={1} flatShading side={geometry === tuft ? THREE.DoubleSide : THREE.FrontSide}
-      customProgramCacheKey={() => `meadow-${wind}`}
-      onBeforeCompile={shader => {
-        if (!wind) return
-        shader.uniforms.windTime = time
-        shader.vertexShader = `uniform float windTime;\n` + shader.vertexShader.replace('#include <begin_vertex>', `
-          #include <begin_vertex>
-          vec3 root = instanceMatrix[3].xyz;
-          float wave = sin(windTime*1.65+root.x*.21+root.z*.12);
-          transformed += inverse(mat3(instanceMatrix))*vec3(${wind}*wave*clamp(position.y+.45,0.,1.),0.,0.);
-        `)
-      }} />
-  </instancedMesh>
+  const material = useMemo(() => {
+    const m = new THREE.MeshStandardMaterial({
+      roughness: 1,
+      flatShading: true,
+      side: geometry === tuft ? THREE.DoubleSide : THREE.FrontSide,
+    })
+    m.customProgramCacheKey = () => `meadow-${wind}`
+    m.onBeforeCompile = (shader) => {
+      if (!wind) return
+      shader.uniforms.windTime = time
+      shader.vertexShader = `uniform float windTime;\n` + shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        vec3 root = instanceMatrix[3].xyz;
+        float wave = sin(windTime*1.65+root.x*.21+root.z*.12);
+        transformed += inverse(mat3(instanceMatrix))*vec3(${wind}*wave*clamp(position.y+.45,0.,1.),0.,0.);
+      `)
+    }
+    return m
+  }, [geometry, wind, time])
+  useEffect(() => () => material.dispose(), [material])
+  return <instancedMesh ref={mesh} args={[geometry, material, items.length]} count={Math.floor(items.length * fraction)} userData={{receiveOnly: !shadow}} castShadow={shadow} receiveShadow />
 }
 
 export function Meadow({ roadEdge }: { roadEdge: Clearance }) {
   const m = useMemo(() => scatter(roadEdge), [roadEdge])
   const quality = useStore(s => s.quality)
-  const gRef = useRef<THREE.Group>(null)
   const fraction = quality === 'low' ? .28 : quality === 'medium' ? .65 : 1
   useEffect(() => {
     const trees = m.obstacles.map(o => addCollider(o.x, o.z, o.r))
     return () => trees.forEach(removeCollider)
   }, [m])
-  useFrame(() => {
-    if (!gRef.current) return
-    gRef.current.visible = revealUniforms.uRevealActive.value < 0.5 || revealUniforms.uRevealRadius.value > 15.0
-  })
-  return <group ref={gRef}>
+  return <group>
     <Batch items={m.trunks} geometry={bark} shadow={quality !== 'low'} />
     <Batch items={m.leaves} geometry={quality === 'high' ? G.ico1 : G.ico} wind={.14} shadow={quality !== 'low'} />
     <Batch items={m.stones} geometry={G.ico} fraction={1} shadow={quality !== 'low'} />

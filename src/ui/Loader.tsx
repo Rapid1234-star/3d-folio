@@ -53,6 +53,7 @@ export function Loader({ exiting = false }: { exiting?: boolean }) {
     >
       <div className="spotlight-cta-wrap">
         <span className="start-kicker" aria-hidden="true">SKY COURIER</span>
+        <span className="start-sub" aria-hidden="true">INTERACTIVE 3D PORTFOLIO</span>
         <button
           ref={cta}
           className={`cta start-cta ${ready ? 'ready' : ''}`}

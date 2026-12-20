@@ -14,15 +14,15 @@ const gray = new THREE.Color('#9aa4b8')
 
 interface Key { h: number; top: string; bottom: string; light: string; li: number; hs: string; hg: string; hi: number; fog: string }
 const KEYS: Key[] = [
-  { h: 0, top: '#110f29', bottom: '#4d2856', light: '#c3d5ff', li: 0.85, hs: '#a9b8ff', hg: '#885d90', hi: 1.12, fog: '#3d2450' },
+  { h: 0, top: '#0c0920', bottom: '#3a1f4a', light: '#c3d5ff', li: 0.56, hs: '#7d8fe6', hg: '#5a3a66', hi: 0.62, fog: '#2c1840' },
   { h: 5.5, top: '#312b64', bottom: '#a96e8c', light: '#e2cbff', li: 0.8, hs: '#b9b4f2', hg: '#8d6590', hi: 1.05, fog: '#8c628a' },
   { h: 7, top: '#6f8fe0', bottom: '#ffb59a', light: '#ffd0a0', li: 1.0, hs: '#ffe0c8', hg: '#9a8a7a', hi: 0.85, fog: '#ffcdb0' },
   { h: 12, top: '#3fa9f5', bottom: '#d4f0ff', light: '#fff6e0', li: 1.5, hs: '#d8efff', hg: '#9bbf8a', hi: 1.0, fog: '#cdeaff' },
   { h: 16, top: '#519fe6', bottom: '#ffdab9', light: '#ffdaa3', li: 1.55, hs: '#deebff', hg: '#c59989', hi: 1.12, fog: '#ffe1ca' },
   { h: 18.7, top: '#7a62d0', bottom: '#ffa66e', light: '#ffa76b', li: 1.1, hs: '#ffd0b0', hg: '#8a6a7a', hi: 0.85, fog: '#ffbf9c' },
   { h: 20.3, top: '#362768', bottom: '#c45b7c', light: '#ffc8b8', li: 0.8, hs: '#cfaae6', hg: '#8d5b86', hi: 1.06, fog: '#7f4478' },
-  { h: 22, top: '#141133', bottom: '#582c61', light: '#c8d6ff', li: 0.88, hs: '#aebcff', hg: '#8f6094', hi: 1.15, fog: '#442856' },
-  { h: 24, top: '#110f29', bottom: '#4d2856', light: '#c3d5ff', li: 0.85, hs: '#a9b8ff', hg: '#885d90', hi: 1.12, fog: '#3d2450' },
+  { h: 22, top: '#0f0c28', bottom: '#41224f', light: '#c8d6ff', li: 0.58, hs: '#8698ee', hg: '#613e6e', hi: 0.66, fog: '#311b47' },
+  { h: 24, top: '#0c0920', bottom: '#3a1f4a', light: '#c3d5ff', li: 0.56, hs: '#7d8fe6', hg: '#5a3a66', hi: 0.62, fog: '#2c1840' },
 ]
 
 const cA = new THREE.Color()
@@ -104,6 +104,14 @@ function Clouds({ count }: { count: number }) {
   const mat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ffffff' }), [])
   const smp = useMemo(makeSample, [])
 
+  useLayoutEffect(() => {
+    const m = ref.current
+    if (!m) return
+    // Prevent unplaced default identity instances from rendering a white cluster at (0,0,0) while simFrozen.
+    m.count = 0
+    m.visible = false
+  }, [data.length])
+
   useFrame(({ clock }) => {
     const m = ref.current
     if (!m || currentUi().simFrozen) return
@@ -122,6 +130,10 @@ function Clouds({ count }: { count: number }) {
       m.setMatrixAt(i, dummy.matrix)
     }
     m.instanceMatrix.needsUpdate = true
+    if (m.count !== data.length) {
+      m.count = data.length
+      m.visible = true
+    }
     sample(live.hour, smp)
     mat.color.copy(smp.fog).lerp(smp.hs, 0.42).multiplyScalar(smp.li * 0.78)
   })
@@ -272,7 +284,7 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
     live.hour = 22
     const onKey = (e: KeyboardEvent) => {
       if (currentUi().simFrozen || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.target instanceof HTMLInputElement ||
-          e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLElement && e.target.isContentEditable)) return
+        e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLElement && e.target.isContentEditable)) return
       if (e.code === 'KeyT') {
         const t = transition.current
         const from = t.progress < 1 ? (t.start + t.span) % 24 : live.hour
@@ -352,10 +364,10 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
       fog.far = THREE.MathUtils.lerp(fog.far, 58, vm)
     }
     if (scene.background === null || !(scene.background as THREE.Color).isColor) scene.background = new THREE.Color()
-    ;(scene.background as THREE.Color).copy(smp.bottom)
+      ; (scene.background as THREE.Color).copy(smp.bottom)
     if (vm > 0.001 && !inCircuit) {
       cA.set('#1d1229')
-      ;(scene.background as THREE.Color).lerp(cA, vm)
+        ; (scene.background as THREE.Color).lerp(cA, vm)
     }
 
     if (sun.current) {
@@ -368,7 +380,7 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
       sun.current.position.copy(center).addScaledVector(sunDir, 110)
       sun.current.target.updateMatrixWorld()
     }
-    if (fill.current) fill.current.intensity = 0.48 + night * 0.45
+    if (fill.current) fill.current.intensity = 0.42 - night * 0.14
     if (hemi.current) {
       hemi.current.color.copy(smp.hs)
       hemi.current.groundColor.copy(smp.hg)
@@ -380,11 +392,11 @@ export function SkyRig({ cloudCount, shadowSize }: { cloudCount: number; shadowS
     if (stars.current) {
       stars.current.position.copy(camera.position)
       stars.current.visible = night > 0.01 && startVeil.mix < 0.25
-      ;(stars.current.material as THREE.PointsMaterial).opacity = night * (1 - wet) * (1 - startVeil.mix)
+        ; (stars.current.material as THREE.PointsMaterial).opacity = night * (1 - wet) * (1 - startVeil.mix)
     }
     if (sea.current) {
       sea.current.position.set(camera.position.x, -62, camera.position.z)
-      ;(sea.current.material as THREE.MeshBasicMaterial).color.copy(smp.fog).lerp(cA.set('#ffffff'), 0.35)
+        ; (sea.current.material as THREE.MeshBasicMaterial).color.copy(smp.fog).lerp(cA.set('#ffffff'), 0.35)
     }
   })
 

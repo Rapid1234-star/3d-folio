@@ -36,6 +36,7 @@ export const revealState = {
 
 let skipRequested = false
 let skipCoolUntil = 0
+let finishRevealNow: (() => void) | null = null
 
 export function isRevealExpanding() {
   const s = useStore.getState()
@@ -49,8 +50,9 @@ export function isRevealSkipCooling() {
 export function skipReveal() {
   const s = useStore.getState()
   if (!s.started || s.revealDone) return false
-  skipRequested = true
   skipCoolUntil = performance.now() + 260
+  if (finishRevealNow) finishRevealNow()
+  else skipRequested = true
   return true
 }
 
@@ -59,7 +61,7 @@ export function patchRevealMaterial(mat: THREE.Material) {
   if (mat instanceof THREE.ShaderMaterial || mat instanceof THREE.RawShaderMaterial) return
   const std = mat as THREE.MeshStandardMaterial
   if (!std.isMeshStandardMaterial && !(mat as THREE.MeshBasicMaterial).isMeshBasicMaterial &&
-      !(mat as THREE.MeshLambertMaterial).isMeshLambertMaterial && !(mat as THREE.MeshPhongMaterial).isMeshPhongMaterial) {
+    !(mat as THREE.MeshLambertMaterial).isMeshLambertMaterial && !(mat as THREE.MeshPhongMaterial).isMeshPhongMaterial) {
     return
   }
 
@@ -139,6 +141,13 @@ export function RevealController() {
       useStore.getState().setRevealDone(true)
     }
   }
+
+  useEffect(() => {
+    finishRevealNow = finishNow
+    return () => {
+      if (finishRevealNow === finishNow) finishRevealNow = null
+    }
+  }, [])
 
   useEffect(() => {
     const patchAll = () => {

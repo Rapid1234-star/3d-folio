@@ -5,7 +5,6 @@ import { currentUi, useStore } from '../store'
 import { car } from './carPhysics'
 import { roadClearance } from './roads'
 import { LAKE, terrainHeight } from './terrainData'
-import { revealUniforms } from './reveal'
 
 /** Crisp 3-blade crossed tapered tuft (6 tris per tuft, rich vertical gradient). */
 function bladeGeometry() {
@@ -57,7 +56,7 @@ function scatterChunks(count: number): Spot[][] {
     const x = (hash(n) - 0.5) * WORLD_W
     const z = (hash(n + 19) - 0.5) * WORLD_D
     const clr = roadClearance(x, z)
-    if (clr < 1.1) continue
+    if (clr < 1.1 || Math.hypot(x, z) < 32.2) continue
     const y = terrainHeight(x, z)
     if (y < LAKE.y + 0.35) continue
     const clump = Math.sin(x * 0.065) * Math.cos(z * 0.055) + 0.3 * Math.sin(x * 0.14 - z * 0.11)
@@ -217,12 +216,7 @@ export function Grass() {
     }
   })
 
-  const grassGroupRef = useRef<THREE.Group>(null)
-  useFrame(() => {
-    if (!grassGroupRef.current) return
-    grassGroupRef.current.visible = revealUniforms.uRevealActive.value < 0.5 || revealUniforms.uRevealRadius.value > 13.5
-  })
-  return <group ref={grassGroupRef}>
+  return <group>
     {chunks.map((spots, idx) => <GrassChunk key={idx} spots={spots} material={material} />)}
   </group>
 }
